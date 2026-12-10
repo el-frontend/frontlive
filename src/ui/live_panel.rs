@@ -1,6 +1,7 @@
 //! Panel lateral: el chat combinado
 //! de Twitch y YouTube y la información del stream de Twitch.
 
+use super::controls::{FIELD_HEIGHT, select, text_field};
 use super::chat::{self, Chat};
 use super::main_view::MainView;
 use super::twitch::{Twitch, languages, lucide};
@@ -13,7 +14,7 @@ use crate::twitch::chat::ChatStatus;
 use crate::twitch::commands;
 use crate::youtube::chat::Status as YtStatus;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Escape, IndentInline, Input, InputEvent, InputState, MoveDown, MoveUp, Position};
+use gpui_kit::component::input::{Escape, IndentInline, InputEvent, InputState, MoveDown, MoveUp, Position};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::message_scroller::MessageScroller;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -412,6 +413,7 @@ impl LivePanel {
         .size_full();
         let send = Button::new("chat-send")
             .primary()
+            .h(FIELD_HEIGHT)
             .icon(AppIcon::Send.icon())
             .tooltip(tr("Enviar (Intro)", "Send (Return)"))
             .disabled(!writable)
@@ -524,7 +526,7 @@ impl LivePanel {
                                     cx.notify();
                                 }
                             }))
-                            .child(Input::new(&self.message).disabled(!writable)),
+                            .child(text_field(&self.message).disabled(!writable)),
                     )
                     .child(send)
                     .when_some(self.command_popup(cx), |el, popup| el.child(popup)),
@@ -717,7 +719,7 @@ impl LivePanel {
         let current = languages.iter().find(|(code, _)| *code == self.language).map(|(_, n)| n.clone()).unwrap_or_default();
         let weak = cx.entity().downgrade();
         let selected = self.language.clone();
-        let language = Button::new("twitch-language").outline().small().label(current).dropdown_caret(true).dropdown_menu(
+        let language = select("twitch-language").label(current).dropdown_menu(
             move |mut menu, _, _| {
                 for (code, name) in languages.iter().cloned() {
                     let weak = weak.clone();
@@ -759,13 +761,13 @@ impl LivePanel {
                     .child(h_flex().justify_between().child(label(tr("TÍTULO", "TITLE"))).child(
                         div().text_xs().text_color(if title_len > 140 { palette::live() } else { muted }).child(format!("{title_len}/140")),
                     ))
-                    .child(Input::new(&self.title).small()),
+                    .child(text_field(&self.title)),
             )
             .child(
                 v_flex()
                     .gap_1p5()
                     .child(label(tr("CATEGORÍA", "CATEGORY")))
-                    .child(Input::new(&self.category).small().prefix(lucide("search").small().text_color(muted)))
+                    .child(text_field(&self.category).prefix(lucide("search").small().text_color(muted)))
                     .when(self.searching, |el| el.child(div().text_xs().text_color(muted).child(tr("Buscando…", "Searching…"))))
                     .when(no_results, |el| el.child(div().text_xs().text_color(muted).child(tr("Sin resultados", "No results"))))
                     .when(!self.results.is_empty(), |el| {
@@ -784,7 +786,7 @@ impl LivePanel {
                 v_flex()
                     .gap_1p5()
                     .child(label(tr("ETIQUETAS", "TAGS")))
-                    .child(Input::new(&self.tags).small())
+                    .child(text_field(&self.tags))
                     .child(
                         div()
                             .text_xs()

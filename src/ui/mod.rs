@@ -2,6 +2,7 @@
 
 mod about;
 pub(super) mod clipboard;
+mod controls;
 mod dialogs;
 mod gpu;
 mod history;
@@ -249,7 +250,7 @@ fn apply_theme(cx: &mut App) {
         t.background = rgb(0x0E0F13).into();
         t.foreground = rgb(0xE6E8EE).into();
         t.border = rgb(0x24272F).into();
-        t.input = rgb(0x2C303A).into();
+        t.input = rgb(0x353B47).into();
         t.muted = rgb(0x1C1F26).into();
         t.muted_foreground = rgb(0x8B93A7).into();
         t.primary = palette::accent();

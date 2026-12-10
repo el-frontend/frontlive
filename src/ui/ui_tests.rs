@@ -918,7 +918,8 @@ fn youtube_client_is_set_from_settings(cx: &mut TestAppContext) {
     })
     .unwrap();
     let mut cx = gpui_kit::VisualTestContext::from_window(handle, cx);
-    let input = cx.debug_bounds("youtube-client-id").expect("campo del Client ID");
+    let input = cx.debug_bounds("form-input-Client ID").expect("campo del Client ID");
+    assert_eq!(input.size.height, super::controls::FIELD_HEIGHT);
     cx.simulate_click(input.center(), gpui_kit::Modifiers::default());
     cx.simulate_input("abc.apps");
     main.read_with(&cx, |m, _| assert_eq!(m.config.youtube_client.id, "abc.apps"));

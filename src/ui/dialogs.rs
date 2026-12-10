@@ -1,5 +1,6 @@
 //! Diálogos: añadir fuente, selector de pantalla/ventana/cámara, propiedades y renombrar.
 
+use super::controls::{FIELD_HEIGHT, select, text_field};
 use super::main_view::{Devices, MainView};
 use super::{AppIcon, palette, parse_hex_color};
 use crate::config::{
@@ -11,7 +12,7 @@ use crate::engine::devices::{self, DeviceInfo, DisplayInfo};
 use crate::i18n::tr;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogAction, DialogClose, DialogFooter};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -19,7 +20,7 @@ use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, StyledExt as _, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -335,7 +336,7 @@ pub fn rename_scene(m: &mut MainView, window: &mut Window, cx: &mut Context<Main
         dialog
             .title(tr("Renombrar escena", "Rename scene"))
             .w(px(420.))
-            .child(Input::new(&input))
+            .child(text_field(&input))
             .footer(
                 DialogFooter::new()
                     .child(DialogClose::new().trigger(|b: Button| b.label(tr("Cancelar", "Cancel"))))
@@ -991,7 +992,7 @@ impl SourceEditor {
             ),
             row(
                 tr("Letra", "Font"),
-                h_flex().gap_2().child(font).child(div().w(px(110.)).flex_none().child(Input::new(&f.size).suffix(unit("px")))),
+                h_flex().gap_2().child(font).child(div().w(px(110.)).flex_none().child(text_field(&f.size).suffix(unit("px")))),
                 app,
             ),
             color_row(tr("Texto", "Text"), &f.rgb, app),
@@ -1015,7 +1016,7 @@ impl SourceEditor {
                 ),
                 app,
             ),
-            row(tr("Duración", "Duration"), div().w(px(110.)).child(Input::new(&f.duration).suffix(unit("s"))), app),
+            row(tr("Duración", "Duration"), div().w(px(110.)).child(text_field(&f.duration).suffix(unit("s"))), app),
             row(
                 tr("Prueba", "Test"),
                 h_flex().gap_3().child(test).child(unit(tr("Se ve en el preview; no se emite.", "Shown in the preview; not streamed."))),
@@ -1088,7 +1089,7 @@ impl SourceEditor {
             row(tr("Estilo", "Style"), h_flex().debug_selector(|| "chat-presets".into()).gap_1().children(presets), app),
             row(
                 tr("Letra", "Font"),
-                h_flex().gap_2().child(font).child(div().w(px(110.)).flex_none().child(Input::new(&f.size).suffix(unit("px")))),
+                h_flex().gap_2().child(font).child(div().w(px(110.)).flex_none().child(text_field(&f.size).suffix(unit("px")))),
                 app,
             ),
             color_row(tr("Texto", "Text"), &f.rgb, app),
@@ -1133,11 +1134,11 @@ impl SourceEditor {
                                     .child(div().flex_1().child(Slider::new(&f.bg_opacity)))
                                     .child(div().w(px(40.)).text_xs().child(trf!("{:.0} %", "{:.0}%", feed.bg_opacity * 100.))),
                             )
-                            .child(Input::new(&f.bg_radius).prefix(unit(tr("Radio", "Radius"))).suffix(unit("px")))
+                            .child(text_field(&f.bg_radius).prefix(unit(tr("Radio", "Radius"))).suffix(unit("px")))
                     }),
                 app,
             ),
-            row(tr("Separación", "Spacing"), div().w(px(110.)).child(Input::new(&f.gap).suffix(unit("px"))), app),
+            row(tr("Separación", "Spacing"), div().w(px(110.)).child(text_field(&f.gap).suffix(unit("px"))), app),
             row(
                 tr("Detalles", "Details"),
                 h_flex()
@@ -1166,11 +1167,8 @@ impl SourceEditor {
         let id = self.source_id;
         let editor = cx.entity().downgrade();
         let current = browser.fps;
-        let fps = Button::new("browser-fps")
-            .outline()
-            .small()
+        let fps = select("browser-fps")
             .label(format!("{current} fps"))
-            .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
                 for fps in BROWSER_FPS {
                     let editor = editor.clone();
@@ -1182,13 +1180,13 @@ impl SourceEditor {
                 }
                 menu
             });
-        let reload = Button::new("browser-reload").small().outline().label(tr("Recargar", "Reload")).on_click(cx.listener(
+        let reload = Button::new("browser-reload").outline().h(FIELD_HEIGHT).label(tr("Recargar", "Reload")).on_click(cx.listener(
             move |this, _: &ClickEvent, _, cx| {
                 this.main.update(cx, |m, _| m.reload_source(id)).ok();
             },
         ));
         vec![
-            row("URL", h_flex().gap_2().child(div().flex_1().child(Input::new(&fields.url))).child(reload), app),
+            row("URL", h_flex().gap_2().child(div().flex_1().child(text_field(&fields.url))).child(reload), app),
             row(
                 tr("Página", "Page"),
                 v_flex()
@@ -1196,8 +1194,8 @@ impl SourceEditor {
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(Input::new(&fields.size[0]).prefix(div().text_xs().child(tr("An", "W"))))
-                            .child(Input::new(&fields.size[1]).prefix(div().text_xs().child(tr("Al", "H"))))
+                            .child(text_field(&fields.size[0]).prefix(div().text_xs().child(tr("An", "W"))))
+                            .child(text_field(&fields.size[1]).prefix(div().text_xs().child(tr("Al", "H"))))
                             .child(fps),
                     )
                     .child(div().text_xs().text_color(muted).child(
@@ -1208,7 +1206,7 @@ impl SourceEditor {
                     )),
                 app,
             ),
-            row("CSS", Input::new(&fields.css), app),
+            row("CSS", text_field(&fields.css), app),
         ]
     }
 
@@ -1218,11 +1216,8 @@ impl SourceEditor {
         let muted = app.theme().muted_foreground;
         let editor = cx.entity().downgrade();
         let current = fx.mask;
-        let shape = Button::new("fx-mask")
-            .outline()
-            .small()
+        let shape = select("fx-mask")
             .label(current.label())
-            .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
                 for mask in Mask::ALL {
                     let editor = editor.clone();
@@ -1238,7 +1233,7 @@ impl SourceEditor {
             row(
                 tr("Forma", "Shape"),
                 h_flex().gap_2().child(shape).when(fx.mask == Mask::Rounded, |el| {
-                    el.child(div().w(px(110.)).child(Input::new(&fields.radius).prefix(div().text_xs().child(tr("Radio", "Radius")))))
+                    el.child(div().w(px(110.)).child(text_field(&fields.radius).prefix(div().text_xs().child(tr("Radio", "Radius")))))
                 }),
                 app,
             ),
@@ -1246,7 +1241,7 @@ impl SourceEditor {
                 tr("Borde", "Border"),
                 h_flex()
                     .gap_2()
-                    .child(div().w(px(110.)).child(Input::new(&fields.border_width).prefix(div().text_xs().child("Px"))))
+                    .child(div().w(px(110.)).child(text_field(&fields.border_width).prefix(div().text_xs().child("Px"))))
                     .child(div().flex_1().child(color_input(&fields.border_color, app))),
                 app,
             ),
@@ -1403,11 +1398,8 @@ impl SourceEditor {
         let devices = self.cameras.clone();
         let current = device_id.to_owned();
         let editor = cx.entity().downgrade();
-        let picker = Button::new("camera-picker")
-            .outline()
-            .small()
+        let picker = select("camera-picker")
             .label(label.to_owned())
-            .dropdown_caret(true)
             .disabled(self.cameras.is_none())
             .dropdown_menu(move |mut menu, _, _| {
                 let cameras = devices.as_deref().unwrap_or_default();
@@ -1456,11 +1448,8 @@ impl SourceEditor {
         };
         let options = self.screens.clone().unwrap_or_default();
         let editor = cx.entity().downgrade();
-        let picker = Button::new("screen-picker")
-            .outline()
-            .small()
+        let picker = select("screen-picker")
             .label(label)
-            .dropdown_caret(true)
             .disabled(options.is_empty())
             .dropdown_menu(move |mut menu, _, _| {
                 for screen in &options {
@@ -1558,9 +1547,9 @@ impl SourceEditor {
                     .child(
                         h_flex()
                             .gap_2()
-                            .child(Input::new(&f.duration[0]).suffix(unit("h")))
-                            .child(Input::new(&f.duration[1]).suffix(unit("min")))
-                            .child(Input::new(&f.duration[2]).suffix(unit("s"))),
+                            .child(text_field(&f.duration[0]).suffix(unit("h")))
+                            .child(text_field(&f.duration[1]).suffix(unit("min")))
+                            .child(text_field(&f.duration[2]).suffix(unit("s"))),
                     )
                     .child(h_flex().gap_1().children(presets))
                     .when(!stopped, |el| {
@@ -1620,8 +1609,8 @@ impl SourceEditor {
                     ),
                 app,
             ),
-            row(tr("Texto antes", "Text before"), Input::new(&f.prefix), app),
-            row(tr("Al terminar", "When finished"), Input::new(&f.end_text), app),
+            row(tr("Texto antes", "Text before"), text_field(&f.prefix), app),
+            row(tr("Al terminar", "When finished"), text_field(&f.end_text), app),
             row(
                 tr("Formato", "Format"),
                 countdown_picker(
@@ -1651,7 +1640,7 @@ impl SourceEditor {
                         style.weight,
                         |c, v| c.style.weight = v,
                     ))
-                    .child(div().w(px(110.)).flex_none().child(Input::new(size).suffix(unit("px")))),
+                    .child(div().w(px(110.)).flex_none().child(text_field(size).suffix(unit("px")))),
                 app,
             ),
             color_row("Color", color, app),
@@ -1685,8 +1674,8 @@ impl SourceEditor {
                             .child(
                                 h_flex()
                                     .gap_2()
-                                    .child(Input::new(&f.bg_radius).prefix(unit(tr("Radio", "Radius"))).suffix(unit("px")))
-                                    .child(Input::new(&f.bg_padding).prefix(unit(tr("Margen", "Padding"))).suffix(unit("px"))),
+                                    .child(text_field(&f.bg_radius).prefix(unit(tr("Radio", "Radius"))).suffix(unit("px")))
+                                    .child(text_field(&f.bg_padding).prefix(unit(tr("Margen", "Padding"))).suffix(unit("px"))),
                             )
                     }),
                 app,
@@ -1728,11 +1717,8 @@ fn picker<T: Copy + PartialEq + 'static>(
 ) -> AnyElement {
     let label = options.iter().find(|(_, v)| *v == current).map(|(l, _)| *l).unwrap_or("—");
     let set = Rc::new(set);
-    Button::new(id)
-        .outline()
-        .small()
+    select(id)
         .label(label)
-        .dropdown_caret(true)
         .dropdown_menu(move |mut menu, _, _| {
             for (label, value) in options.iter().copied() {
                 let set = set.clone();
@@ -1750,18 +1736,15 @@ fn color_input(state: &Entity<InputState>, cx: &App) -> Div {
     let valid = parse_hex_color(&state.read(cx).value());
     let swatch: Option<Hsla> = valid.map(|v| rgb(v).into());
     let theme = cx.theme();
-    h_flex()
-        .gap_2()
-        .child(
-            div()
-                .size(px(28.))
-                .flex_none()
-                .rounded(theme.radius)
-                .border_1()
-                .border_color(theme.border)
-                .when_some(swatch, |el, c| el.bg(c)),
-        )
-        .child(Input::new(state))
+    let preview = div()
+        .size(px(20.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(theme.input)
+        .when_some(swatch, |el, c| el.bg(c));
+    v_flex()
+        .gap_1()
+        .child(text_field(state).prefix(preview))
         .when(valid.is_none(), |el| el.child(div().text_xs().text_color(palette::warn()).child(tr("Usa #RRGGBB", "Use #RRGGBB"))))
 }
 
@@ -1771,8 +1754,12 @@ fn color_row(label: &'static str, state: &Entity<InputState>, cx: &App) -> Div {
 
 fn row(label: &'static str, control: impl IntoElement, cx: &App) -> Div {
     h_flex()
-        .gap_3()
-        .child(div().w(px(96.)).flex_none().text_sm().text_color(cx.theme().muted_foreground).child(label))
+        .items_start()
+        .gap_4()
+        .child(
+            v_flex().w(px(112.)).min_h(FIELD_HEIGHT).flex_none().justify_center()
+                .text_sm().font_medium().text_color(cx.theme().muted_foreground).child(label),
+        )
         .child(div().flex_1().min_w_0().child(control))
 }
 
@@ -1830,17 +1817,17 @@ impl Render for SourceEditor {
         let app: &App = cx;
         v_flex()
             .gap_3()
-            .child(row(tr("Nombre", "Name"), Input::new(&self.name), app))
+            .child(row(tr("Nombre", "Name"), text_field(&self.name), app))
             .children(device_row)
             .children(countdown_rows)
             .children(chat_rows)
             .children(alert_rows)
-            .when_some(self.text.as_ref(), |el, text| el.child(row(tr("Texto", "Text"), Input::new(text), app)))
+            .when_some(self.text.as_ref(), |el, text| el.child(row(tr("Texto", "Text"), text_field(text), app)))
             .when(!is_countdown, |el| {
-                el.when_some(self.font_size.as_ref(), |el, size| el.child(row(tr("Tamaño (px)", "Size (px)"), Input::new(size), app)))
+                el.when_some(self.font_size.as_ref(), |el, size| el.child(row(tr("Tamaño (px)", "Size (px)"), text_field(size), app)))
                     .when_some(self.color.as_ref(), |el, color| el.child(color_row("Color", color, app)))
             })
-            .when_some(self.path.as_ref(), |el, path| el.child(row(tr("Archivo", "File"), Input::new(path), app)))
+            .when_some(self.path.as_ref(), |el, path| el.child(row(tr("Archivo", "File"), text_field(path), app)))
             .children(browser_rows)
             .when_some(video, |el, (looping, muted)| {
                 el.child(row(
@@ -1864,15 +1851,15 @@ impl Render for SourceEditor {
             })
             .child(row(
                 tr("Posición", "Position"),
-                h_flex().gap_2().child(Input::new(&self.rect[0]).prefix(div().text_xs().child("X"))).child(
-                    Input::new(&self.rect[1]).prefix(div().text_xs().child("Y")),
+                h_flex().gap_2().child(text_field(&self.rect[0]).prefix(div().text_xs().child("X"))).child(
+                    text_field(&self.rect[1]).prefix(div().text_xs().child("Y")),
                 ),
                 app,
             ))
             .child(row(
                 tr("Tamaño", "Size"),
-                h_flex().gap_2().child(Input::new(&self.rect[2]).prefix(div().text_xs().child(tr("An", "W")))).child(
-                    Input::new(&self.rect[3]).prefix(div().text_xs().child(tr("Al", "H"))),
+                h_flex().gap_2().child(text_field(&self.rect[2]).prefix(div().text_xs().child(tr("An", "W")))).child(
+                    text_field(&self.rect[3]).prefix(div().text_xs().child(tr("Al", "H"))),
                 ),
                 app,
             ))
@@ -1885,10 +1872,10 @@ impl Render for SourceEditor {
                         .child(
                             h_flex()
                                 .gap_2()
-                                .child(Input::new(left).prefix(div().text_xs().child(tr("Izq", "L"))))
-                                .child(Input::new(top).prefix(div().text_xs().child(tr("Arr", "T"))))
-                                .child(Input::new(right).prefix(div().text_xs().child(tr("Der", "R"))))
-                                .child(Input::new(bottom).prefix(div().text_xs().child(tr("Abj", "B")))),
+                                .child(text_field(left).prefix(div().text_xs().child(tr("Izq", "L"))))
+                                .child(text_field(top).prefix(div().text_xs().child(tr("Arr", "T"))))
+                                .child(text_field(right).prefix(div().text_xs().child(tr("Der", "R"))))
+                                .child(text_field(bottom).prefix(div().text_xs().child(tr("Abj", "B")))),
                         )
                         .child(div().text_xs().text_color(muted).child(crop_hint))
                         .child(
@@ -1966,8 +1953,8 @@ pub fn edit_source(m: &mut MainView, id: u64, window: &mut Window, cx: &mut Cont
     window.open_dialog(cx, move |dialog, _, cx| {
         dialog
             .title(title.clone())
-            .w(px(520.))
-            .child(div().max_h(px(560.)).overflow_y_scrollbar().child(super::measured::Measured::element(&body, cx)))
+            .w(px(580.))
+            .child(div().max_h(px(560.)).pr_2().overflow_y_scrollbar().child(super::measured::Measured::element(&body, cx)))
             .footer(DialogFooter::new().child(DialogClose::new().trigger(|b: Button| b.primary().label(tr("Hecho", "Done")))))
     });
 }

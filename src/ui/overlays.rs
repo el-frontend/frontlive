@@ -1,5 +1,6 @@
 //! Selector de overlays preestablecidos e importados.
 
+use super::controls::{FIELD_HEIGHT, text_field};
 use super::main_view::MainView;
 use super::{AppIcon, clipboard, measured::Measured, palette};
 use crate::config::Canvas;
@@ -7,7 +8,7 @@ use crate::i18n::tr;
 use crate::overlays::{self, Builtin, Overlay};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName, Sizable as _, StyledExt as _, WindowExt as _,
@@ -295,8 +296,8 @@ impl Render for Gallery {
             )
             .when(self.show_url, |view| view.child(
                 h_flex().gap_2()
-                    .child(div().flex_1().child(Input::new(&self.url).small()))
-                    .child(Button::new("submit-overlay-url").outline().small().label(tr("Importar URL", "Import URL"))
+                    .child(div().flex_1().child(text_field(&self.url)))
+                    .child(Button::new("submit-overlay-url").outline().h(FIELD_HEIGHT).label(tr("Importar URL", "Import URL"))
                         .disabled(self.importing)
                         .on_click(cx.listener(|gallery, _, window, cx| gallery.import_url(window, cx))))
             ))

@@ -1,5 +1,6 @@
 //! Ventana de ajustes: destinos de emisión, codificador, vídeo, audio y grabación.
 
+use super::controls::{FIELD_HEIGHT, select, text_field};
 use super::main_view::{MainView, on};
 use super::palette;
 use crate::i18n::tr;
@@ -11,7 +12,7 @@ use crate::config::{
 use crate::engine::devices::{self, DeviceInfo};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::switch::Switch;
@@ -379,7 +380,7 @@ fn choice<T: Clone + PartialEq + 'static>(
     apply: fn(&mut MainView, T, &mut Context<MainView>),
 ) -> AnyElement {
     let label = options.iter().find(|(_, v)| *v == current).map(|(l, _)| l.clone()).unwrap_or_else(|| "—".into());
-    let button = Button::new(id).outline().small().label(label).dropdown_caret(true);
+    let button = select(id).label(label);
     if disabled {
         return button.disabled(true).into_any_element();
     }
@@ -403,15 +404,27 @@ fn field(label: &'static str, hint: Option<&'static str>, control: impl IntoElem
     h_flex()
         .items_start()
         .gap_4()
-        .py_1p5()
+        .py_2()
         .child(
             v_flex()
                 .w(px(210.))
+                .min_h(FIELD_HEIGHT)
                 .flex_none()
-                .child(div().text_sm().child(label))
+                .justify_center()
+                .gap_1()
+                .child(div().text_sm().font_medium().child(label))
                 .when_some(hint, |el, hint| el.child(div().text_xs().text_color(theme.muted_foreground).child(hint))),
         )
         .child(div().flex_1().min_w_0().child(control))
+}
+
+fn labeled_input(label: &'static str, input: gpui_kit::component::input::Input, cx: &App) -> Div {
+    v_flex()
+        .flex_1()
+        .min_w_0()
+        .gap_1()
+        .child(div().text_xs().font_medium().text_color(cx.theme().muted_foreground).child(label))
+        .child(div().debug_selector(move || format!("form-input-{label}")).child(input.aria_label(label)))
 }
 
 #[derive(Clone, Copy)]
@@ -626,8 +639,11 @@ impl SettingsView {
                     })
                     .when(linked_youtube && youtube.read(cx).asks_client(), |el| {
                         let [id, secret] = &self.youtube_client;
-                        el.child(div().debug_selector(|| "youtube-client-id".into()).child(Input::new(id).small()))
-                            .child(Input::new(secret).small().mask_toggle())
+                        el.child(
+                            h_flex().gap_3()
+                                .child(labeled_input("Client ID", text_field(id), cx))
+                                .child(labeled_input(tr("Secreto del cliente", "Client secret"), text_field(secret).mask_toggle(), cx)),
+                        )
                     })
                     .when(linked_youtube, |el| el.child(super::youtube::settings_block(&youtube, &main, cx)))
                     .when(vertical_on, |el| {
@@ -638,11 +654,8 @@ impl SettingsView {
                                 .gap_2()
                                 .child(div().text_xs().text_color(theme.muted_foreground).child(tr("Lienzo", "Canvas")))
                                 .child(
-                                    Button::new(("settings-dest-canvas", ix))
-                                        .outline()
-                                        .xsmall()
+                                    select(("settings-dest-canvas", ix))
                                         .label(current.label())
-                                        .dropdown_caret(true)
                                         .dropdown_menu(move |mut menu, _, _| {
                                             for canvas in Canvas::ALL {
                                                 let weak = weak.clone();
@@ -676,9 +689,16 @@ impl SettingsView {
                                 )),
                         )
                     })
-                    .when(named, |el| el.child(Input::new(&inputs.name).small()))
-                    .child(Input::new(&inputs.server).small())
-                    .when(!key_from_account, |el| el.child(Input::new(&inputs.key).small().mask_toggle()))
+                    .when(named, |el| {
+                        el.child(labeled_input(tr("Nombre", "Name"), text_field(&inputs.name), cx))
+                    })
+                    .child(
+                        h_flex().gap_3()
+                            .child(labeled_input(tr("Servidor", "Server"), text_field(&inputs.server), cx))
+                            .when(!key_from_account, |el| {
+                                el.child(labeled_input(tr("Clave de emisión", "Stream key"), text_field(&inputs.key).mask_toggle(), cx))
+                            }),
+                    )
                     .child(div().text_xs().text_color(theme.muted_foreground).child(dest.platform.hint())),
             )
         });
@@ -790,7 +810,7 @@ impl SettingsView {
             .child(field(
                 tr("Bitrate de vídeo (kbps)", "Video bitrate (kbps)"),
                 Some("1080p30: 4500–6000 · 1080p60: 6000–9000 · 720p30: 2500–4000"),
-                Input::new(&self.bitrate).small().w(px(140.)),
+                text_field(&self.bitrate).w(px(140.)),
                 cx,
             ))
             .child(field(
@@ -950,7 +970,7 @@ impl SettingsView {
                         "Se suma al del lienzo principal: asegúrate de que tu subida aguanta los dos.",
                         "Adds to the main canvas bitrate: make sure your upload can handle both.",
                     )),
-                    Input::new(&self.vertical_bitrate).small().w(px(140.)),
+                    text_field(&self.vertical_bitrate).w(px(140.)),
                     cx,
                 ))
             })
@@ -1030,7 +1050,7 @@ impl SettingsView {
         let codec = m.config.output.record_codec;
         let recording = m.stats.recording;
         let dir_state = self.record_dir.clone();
-        let browse = Button::new("browse-dir").outline().small().label(tr("Elegir…", "Choose…")).on_click(cx.listener(
+        let browse = Button::new("browse-dir").outline().h(FIELD_HEIGHT).label(tr("Elegir…", "Choose…")).on_click(cx.listener(
             move |_, _: &ClickEvent, window, cx| {
                 let paths = cx.prompt_for_paths(PathPromptOptions {
                     files: false,
@@ -1092,7 +1112,7 @@ impl SettingsView {
             .child(field(
                 tr("Carpeta de grabaciones", "Recordings folder"),
                 None,
-                h_flex().gap_2().child(Input::new(&self.record_dir).small()).child(browse).child(reveal),
+                h_flex().gap_2().child(text_field(&self.record_dir)).child(browse).child(reveal),
                 app,
             ))
             .child(field(
