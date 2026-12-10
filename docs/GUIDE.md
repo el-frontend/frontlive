@@ -8,6 +8,16 @@
 
 macOS asks for camera, microphone and screen recording permission the first time each one is used.
 
+## Overlays
+
+Open **Overlays** in the top bar. Choose **Create scene** for a new scene, or **Add to scene** to keep your current sources and add the overlay's layers. Use `⌘Z` to undo the addition in one step. For vertical overlays, enable the vertical canvas in **Settings → Video**.
+
+- **ElFrontend Tech** uses the original horizontal and vertical artwork, a separate camera frame and an animated sweep. Show the prepared Screen and Camera layers from **Sources** when you want to use those devices.
+- **Starting soon** combines the ElFrontend cover, an animated accent and an editable countdown. Start or pause the countdown from its source row.
+- **Chat and alerts** shows messages from connected YouTube and Twitch chats and reacts to Twitch subscriptions and gifts. Use **Test alert** in the Twitch alert source settings to preview it.
+
+**Import files** accepts one PNG, a horizontal and vertical PNG selected together, a standalone HTML file, or a folder with `index.html` and its assets. Flive saves a copy in the current profile. **Add widget URL** accepts an HTTP(S) URL for a browser overlay, including hosted alerts and widgets.
+
 ## Shortcuts
 
 | Keys | Action |

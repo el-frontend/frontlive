@@ -993,6 +993,21 @@ impl MainView {
         self.scene_changed(cx);
     }
 
+    pub(super) fn use_overlay(&mut self, overlay: &crate::overlays::Overlay, new_scene: bool, cx: &mut Context<Self>) {
+        let sizes = [self.config.canvas_size(Canvas::Main), self.config.canvas_size(Canvas::Vertical)];
+        if new_scene {
+            let name = clipboard::unique_name(&overlay.name, |name| self.config.scenes.iter().any(|scene| scene.name == name));
+            let mut scene = Scene::new(name);
+            overlay.insert_layers(&mut scene, sizes);
+            self.config.active_scene = scene.id;
+            self.config.scenes.push(scene);
+        } else {
+            overlay.insert_layers(self.config.active_scene_mut(), sizes);
+        }
+        self.selected = None;
+        self.scene_changed(cx);
+    }
+
     fn duplicate_scene(&mut self, cx: &mut Context<Self>) {
         let mut copy = self.config.active_scene().clone();
         copy.id = crate::config::new_id();
@@ -2025,6 +2040,8 @@ impl Render for TopBar {
                 h_flex()
                     .gap_2()
                     .pr_3()
+                    .child(Button::new("open-overlays").debug_selector(|| "open-overlays".into()).outline().small().icon(AppIcon::Layers.icon()).label("Overlays")
+                        .on_click(on(&main, |_, _: &ClickEvent, window, cx| super::overlays::open(window, cx))))
                     .when(stats.streaming, |el| {
                         el.child(badge(trf!("EN VIVO  {}", "LIVE  {}", format_clock(stats.stream_secs)), palette::live()))
                     })
@@ -3212,6 +3229,7 @@ impl Dock {
             let weak = main.downgrade();
             move |menu, _, _| {
                 menu.item(menu_item(&weak, tr("Nueva escena", "New scene"), |m, _, cx| m.add_scene(cx)))
+                    .item(menu_item(&weak, "Overlays…", |_, window, cx| super::overlays::open(window, cx)))
                     .item(menu_item(&weak, tr("Pegar", "Paste"), |m, _, cx| m.paste(cx)).action(Box::new(PasteItem)).disabled(!can_paste))
             }
         });

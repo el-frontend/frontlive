@@ -1635,6 +1635,9 @@ pub struct Config {
     pub audio: AudioSettings,
     pub destinations: Vec<Destination>,
     pub scenes: Vec<Scene>,
+    /// Plantillas de overlay importadas en este perfil.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub overlays: Vec<crate::overlays::Overlay>,
     pub active_scene: u64,
     pub ui: UiSettings,
     /// Cuenta de Twitch conectada con «Conectar con Twitch».
@@ -1748,6 +1751,7 @@ impl Default for Config {
                 .map(|p| Destination::new(*p))
                 .collect(),
             scenes: vec![scene],
+            overlays: Vec::new(),
             active_scene,
             ui: UiSettings::default(),
             twitch: None,
@@ -2365,6 +2369,15 @@ mod canvas_tests {
         assert!(vertical.x + vertical.w <= 1080.0 && vertical.y + vertical.h <= 1920.0);
         let projected = config.scenes[0].for_canvas(Canvas::Vertical);
         assert_eq!(projected.sources[0].rect(), (540.0, 960.0, 540.0, 304.0));
+    }
+
+    #[test]
+    fn overlay_library_survives_a_config_round_trip() {
+        let mut saved = serde_json::to_value(Config::default()).unwrap();
+        let library = serde_json::json!([{"name": "Directo", "layers": []}]);
+        saved["overlays"] = library.clone();
+        let config: Config = serde_json::from_value(saved).unwrap();
+        assert_eq!(serde_json::to_value(config).unwrap()["overlays"], library);
     }
 
     #[test]

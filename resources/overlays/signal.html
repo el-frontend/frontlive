@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flive signal</title>
+<style>
+  body { margin: 0; background: transparent; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<canvas aria-hidden="true"></canvas>
+<script>
+  const canvas = document.querySelector('canvas');
+  const context = canvas.getContext('2d');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const period = 5200;
+  const frameInterval = 1000 / 24;
+  let lastFrame = -Infinity;
+
+  function paint(position, strength) {
+    const width = canvas.width;
+    const height = canvas.height;
+    const middle = height / 2;
+    context.clearRect(0, 0, width, height);
+
+    const rail = context.createLinearGradient(0, 0, width, 0);
+    rail.addColorStop(0, 'transparent');
+    rail.addColorStop(.12, 'rgba(252,95,1,.5)');
+    rail.addColorStop(.88, 'rgba(252,95,1,.5)');
+    rail.addColorStop(1, 'transparent');
+    const thickness = Math.max(1, height * .1);
+    context.fillStyle = rail;
+    context.fillRect(0, middle - thickness / 2, width, thickness);
+
+    const span = width * .24;
+    const left = position - span / 2;
+    const glow = context.createLinearGradient(left, 0, left + span, 0);
+    glow.addColorStop(0, 'rgba(252,95,1,0)');
+    glow.addColorStop(.35, 'rgba(252,95,1,.45)');
+    glow.addColorStop(.5, '#fc5f01');
+    glow.addColorStop(.65, 'rgba(252,95,1,.45)');
+    glow.addColorStop(1, 'rgba(252,95,1,0)');
+    context.globalAlpha = strength;
+    context.fillStyle = glow;
+    context.fillRect(left, middle - height * .2, span, height * .4);
+    glow.addColorStop(.5, '#fff5dc');
+    context.fillStyle = glow;
+    context.fillRect(left, middle - thickness / 2, span, thickness);
+    context.globalAlpha = 1;
+  }
+
+  function resize() {
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+    paint(canvas.width * .5, .65);
+  }
+
+  function tick(now) {
+    if (now - lastFrame >= frameInterval - 3) {
+      const progress = (now % period) / period;
+      paint(canvas.width * (1.25 * progress - .125), Math.sin(Math.PI * progress));
+      lastFrame = now;
+    }
+    if (!reduceMotion.matches) requestAnimationFrame(tick);
+  }
+
+  addEventListener('resize', resize);
+  reduceMotion.addEventListener('change', () => {
+    if (reduceMotion.matches) resize();
+    else requestAnimationFrame(tick);
+  });
+  resize();
+  if (!reduceMotion.matches) requestAnimationFrame(tick);
+</script>
+</html>

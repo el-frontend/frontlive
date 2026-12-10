@@ -10,6 +10,61 @@ mod canvases;
 mod editing;
 mod bench;
 
+#[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
+fn overlay_gallery_imports_and_adds_layers_to_a_scene(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, VisualTestContext, px, size};
+
+    let fixture = tempfile::tempdir().unwrap();
+    let path = fixture.path().join("Widget de prueba.html");
+    std::fs::write(&path, "<style>body { background: orange }</style>").unwrap();
+    let (handle, main) = open(cx);
+    let existing = main.update(cx, |m, cx| {
+        m.add_source("Mi fondo".into(), SourceKind::Color { rgb: 0x111111 }, cx)
+    });
+    cx.simulate_window_resize(handle, size(px(1320.), px(860.)));
+    let mut cx = VisualTestContext::from_window(handle, cx);
+    let redraw = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.update(|window, cx| frame(window, cx));
+        }
+    };
+    let click = |cx: &mut VisualTestContext, id| {
+        let position = cx.debug_bounds(id).expect(id).center();
+        cx.simulate_click(position, Modifiers::default());
+    };
+
+    redraw(&mut cx);
+    click(&mut cx, "open-overlays");
+    redraw(&mut cx);
+    click(&mut cx, "import-overlay");
+    assert!(cx.did_prompt_for_paths());
+    cx.simulate_path_prompt_response(|_| Some(vec![path]));
+    cx.run_until_parked();
+    redraw(&mut cx);
+    click(&mut cx, "apply-overlay");
+    main.read_with(&cx, |m, _| {
+        assert_eq!(m.config.overlays[0].name, "Widget de prueba");
+        let sources = &m.config.active_scene().sources;
+        assert_eq!(sources.len(), 3);
+        assert_eq!(sources[0].id, existing);
+        assert!(matches!(sources[1].kind, SourceKind::Browser(_)));
+    });
+    main.update(&mut cx, |m, cx| m.undo(cx));
+    main.read_with(&cx, |m, _| assert_eq!(m.config.active_scene().sources.len(), 1));
+
+    redraw(&mut cx);
+    click(&mut cx, "open-overlays");
+    redraw(&mut cx);
+    click(&mut cx, "create-overlay-scene");
+    main.read_with(&cx, |m, _| {
+        assert_eq!(m.config.scenes.len(), 2);
+        assert_eq!(m.config.active_scene().name, "ElFrontend Tech");
+        assert_eq!(m.config.scenes[0].sources[0].id, existing);
+    });
+    main.update(&mut cx, |m, _| m.engine.shutdown());
+}
+
 /// Fuerza layout, prepaint y paint de un frame completo (detecta pánicos de render).
 fn frame(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     window.refresh();

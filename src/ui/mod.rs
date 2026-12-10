@@ -1,13 +1,14 @@
 //! Interfaz GPUI: arranque de la app, tema, recursos y utilidades compartidas.
 
 mod about;
-mod clipboard;
+pub(super) mod clipboard;
 mod dialogs;
 mod gpu;
 mod history;
 mod main_view;
 mod measured;
 mod meters;
+mod overlays;
 mod settings;
 mod chat;
 mod live_panel;
@@ -189,6 +190,9 @@ struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if let Some(bytes) = crate::overlays::preview_asset(path) {
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
         if path == BRAND_LOGO {
             return Ok(Some(Cow::Borrowed(include_bytes!("../../web/img/icon.png"))));
         }

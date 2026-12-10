@@ -11,6 +11,7 @@ mod config;
 mod engine;
 mod logging;
 mod obs_import;
+mod overlays;
 mod selftest;
 mod twitch;
 mod youtube;
