@@ -35,7 +35,7 @@
   line-gap-override: 0%;
 }
 
-/* Negro puro, como el fondo del icono; los grises y el azul son los del icono. */
+/* Naranja de ElFrontend sobre una base neutra oscura. */
 :root {
   --paper: #000;
   --surface: #0a0a0c;
@@ -45,7 +45,7 @@
   --line: #222226;
   --line-soft: #151518;
   --off: #2c2c31;
-  --accent: #57a8ff;
+  --accent: #fc5f01;
   --onair: #ff4f55;
 
   --pixel: "Geist Pixel", "Geist Pixel Fallback", ui-monospace, monospace;
@@ -407,7 +407,7 @@ h1 {
   color: #000;
   text-decoration: none;
   font: 500 18px/1 var(--pixel);
-  box-shadow: 0 14px 40px -14px rgba(87, 168, 255, 0.5);
+  box-shadow: 0 14px 40px -14px rgba(252, 95, 1, 0.5);
   transition: background-color 0.15s;
 }
 
@@ -453,7 +453,7 @@ h1 {
   content: "";
   position: absolute;
   inset: 6% 8%;
-  background: radial-gradient(closest-side, rgba(87, 168, 255, 0.2), transparent);
+  background: radial-gradient(closest-side, rgba(252, 95, 1, 0.2), transparent);
   filter: blur(48px);
   z-index: -1;
 }
@@ -627,7 +627,7 @@ h2 {
   margin: 0;
 }
 
-/* La firma: el logo de midudev con «un proyecto de» encima del nombre. */
+/* Firma de ElFrontend. */
 .by {
   align-self: start;
   justify-self: start;
@@ -637,7 +637,7 @@ h2 {
   text-decoration: none;
 }
 
-.by svg {
+.by img {
   flex: none;
   transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
@@ -660,10 +660,10 @@ h2 {
 }
 
 .by:hover .by-name {
-  color: #199afc;
+  color: var(--accent);
 }
 
-.by:hover svg {
+.by:hover img {
   transform: rotate(-8deg) scale(1.04);
 }
 

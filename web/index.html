@@ -3,17 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Midulive — Go live everywhere at once</title>
+  <title>Flive — Go live everywhere at once</title>
   <meta name="description" content="A native macOS app to stream to YouTube, Twitch, Kick, TikTok, Instagram and X at the same time. One hardware encode, light on your Mac.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
-  <meta property="og:title" content="Midulive">
+  <meta property="og:title" content="Flive">
   <meta property="og:description" content="Go live everywhere at once. Native on macOS, light on your Mac.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://midu.live/">
-  <meta property="og:image" content="https://midu.live/img/screenshot-1600.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="https://midu.live/">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="img/favicon.png">
   <link rel="preload" href="fonts/GeistPixel-Square.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high">
   <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high">
@@ -41,21 +38,21 @@
 <body>
   <header class="top" data-top>
     <div class="top-in">
-      <a class="brand" href="#top" aria-label="Midulive">
+      <a class="brand" href="#top" aria-label="Flive">
         <img src="img/icon.png" width="32" height="32" alt="">
-        <span>Midulive</span>
+        <span>Flive</span>
       </a>
       <nav class="top-nav" aria-label="Sections" data-i18n-label="navLabel">
         <a href="#features" data-i18n="navFeatures">Features</a>
         <a href="#performance" data-i18n="navPerf">Performance</a>
-        <a href="https://github.com/midudev/midulive">GitHub</a>
+        <a href="https://github.com/el-frontend/frontlive">GitHub</a>
       </nav>
       <div class="top-actions">
         <div class="lang-switch" role="group" aria-label="Language" data-i18n-label="language">
           <button type="button" data-lang="en" aria-pressed="true">EN</button>
           <button type="button" data-lang="es" aria-pressed="false">ES</button>
         </div>
-        <a class="top-download" data-download href="https://github.com/midudev/midulive/releases/latest" data-i18n="downloadShort">Download</a>
+        <a class="top-download" data-download href="https://github.com/el-frontend/frontlive#build-from-source" data-i18n="downloadShort">Get Flive</a>
       </div>
     </div>
   </header>
@@ -90,14 +87,14 @@
         <h1 data-i18n="title">Go live everywhere at once.</h1>
         <p class="lead" data-i18n="lead">A native macOS app to stream to YouTube, Twitch, Kick, TikTok, Instagram and X at the same time. One hardware encode, light on your Mac.</p>
         <div class="cta">
-          <a class="download" data-download href="https://github.com/midudev/midulive/releases/latest">
+          <a class="download" data-download href="https://github.com/el-frontend/frontlive#build-from-source">
             <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M7 1h2v8h2l-3 3-3-3h2zM2 13h12v2H2z" fill="currentColor"/></svg>
-            <span data-i18n="download">Download for macOS</span>
+            <span data-i18n="download">Get Flive for macOS</span>
           </a>
-          <a class="source" href="https://github.com/midudev/midulive" data-i18n="source">View the code</a>
+          <a class="source" href="https://github.com/el-frontend/frontlive" data-i18n="source">View the code</a>
         </div>
         <ul class="facts">
-          <li><span data-i18n="version">Version</span> <span data-version>0.1.0</span></li>
+          <li><span data-i18n="version">Version</span> <span data-version>0.2.0</span></li>
           <li data-i18n="requires">macOS 14+ on Apple Silicon</li>
           <li data-i18n="free">Free and open source</li>
         </ul>
@@ -106,8 +103,8 @@
 
     <figure class="shot" data-reveal>
       <img src="img/screenshot-1600.png" srcset="img/screenshot-1600.png 1600w, img/screenshot-2400.png 2400w"
-           sizes="(min-width: 1200px) 1120px, 100vw" width="2400" height="1629" loading="lazy" decoding="async"
-           alt="Midulive with a horizontal and a vertical canvas, streaming to YouTube, Twitch, Kick and TikTok"
+           sizes="(min-width: 1200px) 1120px, 100vw" width="2400" height="1565" loading="lazy" decoding="async"
+           alt="Flive showing horizontal and vertical previews of the same scene"
            data-i18n-alt="shotAlt">
     </figure>
 
@@ -185,41 +182,41 @@
             <div class="b obs" style="--v: 131; --max: 131"><span>131</span></div>
           </div>
         </div>
-        <p class="method" data-i18n="method">Measured on an M4 Max, H.264 at 6000 kbps to a local server, average of 60 seconds.</p>
+        <p class="method" data-i18n="method">Original Midulive benchmark on an M4 Max, H.264 at 6000 kbps to a local server, average of 60 seconds.</p>
       </div>
     </section>
   </main>
 
   <footer class="foot">
-    <a class="by" href="https://midu.dev">
-      <svg viewBox="0 0 228 198" width="72" height="63" aria-hidden="true"><path fill="#199afc" d="M73.2 126.4c-15 15-15 39.3 0 54.3L19 126.4C4 111.5 4 87.2 19 72.2L73.2 18c15-15 39.2-15 54.2 0s15 39.2 0 54.2z"/><path fill="#1d5682" d="m73.2 126.4 27.1-27.1 27.1 27.1c15 15 15 39.3 0 54.3-15 14.9-39.2 14.9-54.2 0-15-15-15-39.3 0-54.3"/><path fill="#199afc" d="M185.5 84.3c8.3-8.2 8.3-21.7 0-29.9l30 29.9c8.2 8.3 8.2 21.7 0 30l-30 30c-8.3 8.3-21.7 8.3-30 0s-8.3-21.7 0-30z"/><path fill="#1d5682" d="m185.5 84.3-15 15-15-15c-8.3-8.2-8.3-21.7 0-29.9 8.3-8.3 21.7-8.3 30 0 8.3 8.2 8.3 21.7 0 29.9"/></svg>
+    <a class="by" href="https://github.com/el-frontend">
+      <img src="img/icon.png" width="72" height="72" alt="">
       <span class="by-text">
         <span class="by-label" data-i18n="projectBy">a project by</span>
-        <span class="by-name">midudev</span>
+        <span class="by-name">ElFrontend</span>
       </span>
     </a>
 
     <nav class="foot-col" aria-labelledby="foot-app">
-      <p class="foot-title" id="foot-app">Midulive</p>
+      <p class="foot-title" id="foot-app">Flive</p>
       <ul>
-        <li><a data-download href="https://github.com/midudev/midulive/releases/latest" data-i18n="downloadShort">Download</a></li>
-        <li><a href="https://github.com/midudev/midulive/releases" data-i18n="releases">Releases</a></li>
-        <li><a href="https://github.com/midudev/midulive" data-i18n="sourceCode">Source code</a></li>
+        <li><a data-download href="https://github.com/el-frontend/frontlive#build-from-source" data-i18n="downloadShort">Get Flive</a></li>
+        <li><a href="https://github.com/el-frontend/frontlive/releases" data-i18n="releases">Releases</a></li>
+        <li><a href="https://github.com/el-frontend/frontlive" data-i18n="sourceCode">Source code</a></li>
       </ul>
     </nav>
 
     <nav class="foot-col" aria-labelledby="foot-legal">
       <p class="foot-title" id="foot-legal">Legal</p>
       <ul>
-        <li><a href="https://github.com/midudev/midulive/blob/main/LICENSE" data-i18n="licenseLink">License</a></li>
-        <li><a href="https://github.com/midudev/midulive/blob/main/NOTICE.md" data-i18n="termsLink">Additional terms</a></li>
-        <li><a href="https://github.com/midudev/midulive/blob/main/TRADEMARKS.md" data-i18n="trademarksLink">Trademarks</a></li>
-        <li><a href="https://github.com/midudev/midulive/blob/main/THIRD_PARTY_LICENSES.md" data-i18n="thirdParty">Third-party licenses</a></li>
+        <li><a href="https://github.com/el-frontend/frontlive/blob/main/LICENSE" data-i18n="licenseLink">License</a></li>
+        <li><a href="https://github.com/el-frontend/frontlive/blob/main/NOTICE.md" data-i18n="termsLink">Additional terms</a></li>
+        <li><a href="https://github.com/el-frontend/frontlive/blob/main/TRADEMARKS.md" data-i18n="trademarksLink">Trademarks</a></li>
+        <li><a href="https://github.com/el-frontend/frontlive/blob/main/THIRD_PARTY_LICENSES.md" data-i18n="thirdParty">Third-party licenses</a></li>
       </ul>
     </nav>
 
     <div class="foot-base">
-      <p>© 2026 Miguel Ángel Durán. <span data-i18n="license">Free software under the GPL-3.0.</span></p>
+      <p><a href="https://github.com/midudev/midulive">Based on Midulive by midudev</a>. © 2026 Miguel Ángel Durán. <span data-i18n="license">Free software under the GPL-3.0.</span></p>
       <p><span data-i18n="thanks">Thanks to OBS Studio for paving the way.</span> <span data-i18n="trademarks">Platform logos are trademarks of their owners.</span></p>
     </div>
   </footer>

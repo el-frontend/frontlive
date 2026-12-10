@@ -55,7 +55,7 @@ Without the certificate or the profile, `--dry-run` still builds an ad-hoc signe
 
 ## Website
 
-[`web/`](../web) is the site at [midu.live](https://midu.live): plain HTML, CSS and JS, served by a static-assets Cloudflare Worker ([`web/cloudflare.config.ts`](../web/cloudflare.config.ts)). Cloudflare's Git integration (Workers Builds) publishes it on every push to `main` that touches `web/`. Preview it with any static server and publish it by hand with:
+[`web/`](../web) is the Flive site: plain HTML, CSS and JS, with a static-assets Cloudflare Worker configuration ([`web/cloudflare.config.ts`](../web/cloudflare.config.ts)). Preview it with any static server. To deploy to your configured Cloudflare account:
 
 ```sh
 cd web && npx cf deploy .   # set CLOUDFLARE_ACCOUNT_ID if your login has several accounts

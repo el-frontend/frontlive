@@ -1,7 +1,7 @@
 // Idioma (inglés o español), cabecera, enlace de descarga a la última versión
 // publicada y animaciones al hacer scroll.
 
-const REPO = "midudev/midulive";
+const REPO = "el-frontend/frontlive";
 const root = document.documentElement;
 
 const ES = {
@@ -9,17 +9,17 @@ const ES = {
   navFeatures: "Funciones",
   navPerf: "Rendimiento",
   language: "Idioma",
-  downloadShort: "Descargar",
+  downloadShort: "Obtener Flive",
   destinations: "Destinos",
   live: "En directo",
   title: "Emite en todas partes a la vez.",
   lead: "Una app nativa de macOS para emitir en YouTube, Twitch, Kick, TikTok, Instagram y X al mismo tiempo. Una sola codificación por hardware, ligera para tu Mac.",
-  download: "Descargar para macOS",
+  download: "Obtener Flive para macOS",
   source: "Ver el código",
   version: "Versión",
   requires: "macOS 14 o superior con Apple Silicon",
   free: "Gratis y de código abierto",
-  shotAlt: "Midulive con un lienzo horizontal y otro vertical, emitiendo a YouTube, Twitch, Kick y TikTok",
+  shotAlt: "Flive muestra la misma escena en los lienzos horizontal y vertical",
   featuresTitle: "Qué hace",
   f1t: "Multistream",
   f1: "Todos los destinos reciben la misma codificación. Si uno se cae, se reconecta solo y el resto sigue.",
@@ -38,7 +38,7 @@ const ES = {
   memory: "Memoria",
   gpu: "Tiempo de GPU",
   threads: "Hilos",
-  method: "Medido en un M4 Max, H.264 a 6000 kbps hacia un servidor local, media de 60 segundos.",
+  method: "Medición original de Midulive en un M4 Max, H.264 a 6000 kbps hacia un servidor local, media de 60 segundos.",
   license: "Software libre bajo la GPL-3.0.",
   projectBy: "un proyecto de",
   sourceCode: "Código fuente",
@@ -65,7 +65,7 @@ function setLanguage(lang) {
   const es = lang === "es";
   root.lang = lang;
   root.dataset.lang = lang;
-  document.title = es ? "Midulive — Emite en todas partes a la vez" : EN_TITLE;
+  document.title = es ? "Flive — Emite en todas partes a la vez" : EN_TITLE;
   for (const el of document.querySelectorAll("[data-i18n]")) {
     el.textContent = (es && ES[el.dataset.i18n]) || EN[el.dataset.i18n];
   }
@@ -99,12 +99,13 @@ addEventListener("scroll", updateHeader, { passive: true });
 updateHeader();
 
 // Enlace directo al zip de la última versión y su número. Si GitHub no
-// responde, se quedan los enlaces a la página de la última release.
+// responde, se quedan los enlaces a las instrucciones de compilación.
 fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
   .then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
   .then((release) => {
-    const zip = release.assets.find((a) => a.name.endsWith("-macos-arm64.zip"));
-    if (zip) for (const a of document.querySelectorAll("[data-download]")) a.href = zip.browser_download_url;
+    const zip = release.assets.find((a) => /^Flive-.+-macos-arm64\.zip$/.test(a.name));
+    if (!zip) return;
+    for (const a of document.querySelectorAll("[data-download]")) a.href = zip.browser_download_url;
     document.querySelector("[data-version]").textContent = release.tag_name.replace(/^v/, "");
   })
   .catch(() => {});

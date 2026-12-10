@@ -1,6 +1,5 @@
-// Portada: el icono de Midulive dibujado en un panel de LEDs. Cada pocos
-// segundos emite una onda hacia los lados, como sus arcos, y cada destino se
-// pone en directo cuando le llega la primera.
+// Portada: el logo de ElFrontend emite ondas por un panel de LEDs.
+// Cada destino se pone en directo cuando le llega la primera onda.
 //
 // Va a 30 fps como mucho, sólo mientras la portada se ve y la pestaña está
 // activa. Con «reducir movimiento» se dibuja un único fotograma.
@@ -23,27 +22,15 @@
   }));
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // El icono de la app (scripts/make-icon.py): dos arcos a cada lado y el punto azul.
-  const ART = [
-    "..M...........M..",
-    ".M.............M.",
-    "M...L.......L...M",
-    "M..L...BBB...L..M",
-    "M..L...BBB...L..M",
-    "M..L...BBB...L..M",
-    "M...L.......L...M",
-    ".M.............M.",
-    "..M...........M..",
-  ];
-  const INK = { L: "#ededed", M: "#a3a3a8", B: "#57a8ff" };
+  const mark = new Image();
   const UNLIT = "#0b0b0d";
   const WAVE = "#ededed";
 
-  const R0 = 11.5; // las ondas nacen a dos celdas de los arcos grandes
+  const R0 = 11.5; // las ondas nacen a los lados del logo
   const EVERY = 2.6; // segundos entre ondas
   const CROSS = 3.1; // segundos que tarda una onda en llegar al borde
   const TAIL = 2.6; // estela de cada onda, en celdas
-  const PEAK = 0.62; // brillo máximo de una onda: menos que los arcos del icono
+  const PEAK = 0.62;
   const START = 0.9; // primera onda, después de encenderse el icono
   const CONE = [0.42, 0.7]; // apertura, en radianes desde la horizontal
   const HEADER = 64;
@@ -56,7 +43,6 @@
   let speed = 8;
   let dot = 16; // lado de cada LED en píxeles del dispositivo
   let xs, ys, ds, amps; // celdas del panel (sin las del icono ni las de los destinos)
-  let icon = [];
   let glow = null;
   const unlit = document.createElement("canvas");
 
@@ -80,7 +66,7 @@
     const bandTop = HEADER + 8;
     const bandBottom = copyTop - 28;
     const band = Math.max(bandBottom - bandTop, 120);
-    // Unas 44 columnas a lo ancho, y que el icono (9 filas) quepa holgado en el hueco.
+    // Unas 44 columnas a lo ancho, con espacio para el logo.
     pitch = clamp(Math.floor(Math.min(W / 44, band / 12)), 6, 20);
     dot = Math.max(2, Math.round(pitch * 0.82 * dpr));
     cx = W / 2;
@@ -125,7 +111,6 @@
     }
     list.classList.add("placed");
 
-    const isIcon = (i, j) => ART[j + 4]?.[i + 8] && ART[j + 4][i + 8] !== ".";
     const inHole = (x, y) => {
       const r = pitch * 0.41;
       return holes.some(([x0, y0, x1, y1]) => x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1);
@@ -148,7 +133,6 @@
         const y = cy + j * pitch;
         if (inHole(x, y)) continue;
         base.fillRect(toDevice(x), toDevice(y), dot, dot);
-        if (isIcon(i, j)) continue;
         const d = Math.hypot(i, j);
         const u = (d - R0) / (maxD - R0);
         const cone = 1 - smooth(CONE[0], CONE[1], Math.atan2(Math.abs(j), Math.abs(i)));
@@ -164,23 +148,12 @@
     ds = Float32Array.from(D);
     amps = Float32Array.from(A);
 
-    // El icono se enciende del centro hacia fuera.
-    icon = [];
-    ART.forEach((row, r) =>
-      [...row].forEach((ch, c) => {
-        if (ch === ".") return;
-        const i = c - 8;
-        const j = r - 4;
-        icon.push({ x: toDevice(cx + i * pitch), y: toDevice(cy + j * pitch), ink: INK[ch], at: 0.12 + Math.hypot(i, j) * 0.05 });
-      }),
-    );
-
     const gx = cx * dpr;
     const gy = cy * dpr;
-    const gr = pitch * 4.5 * dpr;
+    const gr = pitch * 6 * dpr;
     const gradient = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
-    gradient.addColorStop(0, "rgba(87, 168, 255, 0.55)");
-    gradient.addColorStop(1, "rgba(87, 168, 255, 0)");
+    gradient.addColorStop(0, "rgba(252, 95, 1, 0.4)");
+    gradient.addColorStop(1, "rgba(252, 95, 1, 0)");
     glow = { gradient, x: gx - gr, y: gy - gr, size: gr * 2 };
   }
 
@@ -237,7 +210,7 @@
       ctx.fillRect(xs[n], ys[n], dot, dot);
     }
 
-    // El punto azul late con cada onda.
+    // El resplandor del logo aumenta al salir cada onda.
     const lit = clamp((t - 0.12) / 0.3, 0, 1);
     const pulse = t >= START ? Math.exp(-((t - START) % EVERY) * 2.4) : 0;
     if (lit > 0) {
@@ -248,12 +221,10 @@
       ctx.globalCompositeOperation = "source-over";
     }
 
-    for (const c of icon) {
-      const a = clamp((t - c.at) / 0.18, 0, 1);
-      if (a === 0) continue;
-      ctx.globalAlpha = a;
-      ctx.fillStyle = c.ink;
-      ctx.fillRect(c.x, c.y, dot, dot);
+    if (mark.naturalWidth) {
+      const size = pitch * 12 * dpr;
+      ctx.globalAlpha = lit;
+      ctx.drawImage(mark, cx * dpr - size / 2, cy * dpr - size / 2, size, size);
     }
     ctx.globalAlpha = 1;
   }
@@ -327,6 +298,8 @@
   }
 
   layout();
+  mark.addEventListener("load", () => draw(still ? STILL_T : clock));
+  mark.src = "img/icon.png";
   if (still) {
     receivers.forEach(goLive);
     draw(STILL_T);
