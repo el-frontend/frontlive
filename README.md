@@ -1,16 +1,16 @@
 <p align="center">
-  <img src="docs/icon.png" width="128" height="128" alt="Midulive icon">
+  <img src="docs/icon.png" width="128" height="128" alt="Flive icon">
 </p>
 
-<h1 align="center">Midulive</h1>
+<h1 align="center">Flive</h1>
 
 <p align="center">
   <b>Go live everywhere at once. Native on macOS, light on your Mac.</b><br>
-  A native alternative to OBS, written in Rust.
+  A native alternative to OBS by ElFrontend, written in Rust.
 </p>
 
 <p align="center">
-  <a href="https://github.com/midudev/midulive/releases/latest"><b>Download for macOS</b></a>
+  <a href="https://github.com/el-frontend/frontlive/releases"><b>Releases</b></a>
   &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Guide</a>
   &nbsp;·&nbsp;
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Midulive with a horizontal and a vertical canvas, streaming to YouTube, Twitch, Kick and TikTok">
+  <img src="docs/screenshot.png" alt="Flive with a horizontal and a vertical canvas">
 </p>
 
 ## Features
@@ -34,7 +34,7 @@
 
 ## Light by design
 
-Midulive vs OBS Studio, streaming the same scene (4K screen, 4K camera, microphone and a web overlay):
+Original Midulive benchmark against OBS Studio, streaming the same scene (4K screen, 4K camera, microphone and a web overlay):
 
 |                    | Midulive     | OBS Studio 33 | Midulive uses |
 | ------------------ | ------------ | ------------- | ------------- |
@@ -49,28 +49,26 @@ Video never touches the CPU: capture, compositing (Metal), preview and hardware 
 
 ## Install
 
-1. Download the latest `Midulive-…-macos-arm64.zip` from [Releases](https://github.com/midudev/midulive/releases/latest).
-2. Unzip it and move **Midulive** to Applications.
-3. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
+Download a `Flive-…-macos-arm64.zip` from [Releases](https://github.com/el-frontend/frontlive/releases) when available, or [build from source](#build-from-source). Unzip the package and move **Flive** to Applications. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
 
 Requires macOS 14 or later on Apple Silicon.
 
 ## Build from source
 
 ```sh
-git clone https://github.com/midudev/midulive && cd midulive
-cargo run --release
+git clone https://github.com/el-frontend/frontlive && cd frontlive
+cargo run --release --locked
 ```
 
 Signing in to Twitch or YouTube needs your own app credentials in `.env.local`: see [Development](docs/DEVELOPMENT.md#platform-credentials).
 
 ## Thanks
 
-To [OBS Studio](https://obsproject.com) and everyone who has built it over the years. For more than a decade they have made live streaming free and open for everyone, and their work is the bar every streaming app is measured against. Midulive is an independent project that shares no code with OBS Studio, but it owes a lot to the path they opened. Thank you.
+Based on Midulive by midudev ([original project](https://github.com/midudev/midulive)). Thanks to [OBS Studio](https://obsproject.com) and everyone who has built it over the years for paving the way.
 
 ## License
 
-Midulive is free software under the [GNU GPL v3](LICENSE), with two [additional terms](NOTICE.md):
+Flive is free software under the [GNU GPL v3](LICENSE), with two [additional terms](NOTICE.md):
 
 - **Credit**: anything built from Midulive must say *"Based on Midulive by midudev"* in its About window.
 - **Name and icon**: forks need their own name and icon. See [TRADEMARKS.md](TRADEMARKS.md).

@@ -142,6 +142,12 @@ const PLATFORM_LOGOS: &[(&str, &[u8])] = &[
     ("midulive/platforms/x.svg", include_bytes!("../../resources/platforms/x.svg")),
 ];
 
+const BRAND_LOGO: &str = "flive/brand.png";
+
+fn brand_logo(size: f32) -> impl IntoElement {
+    img(BRAND_LOGO).flex_none().size(px(size))
+}
+
 /// Morado de Twitch.
 pub const TWITCH_PURPLE: u32 = 0x9146FF;
 
@@ -183,6 +189,9 @@ struct AppAssets;
 
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path == BRAND_LOGO {
+            return Ok(Some(Cow::Borrowed(include_bytes!("../../web/img/icon.png"))));
+        }
         if let Some((_, bytes)) = ICONS.iter().chain(PLATFORM_LOGOS).find(|(name, _)| *name == path) {
             return Ok(Some(Cow::Borrowed(*bytes)));
         }
@@ -197,6 +206,8 @@ impl AssetSource for AppAssets {
 /// Colores propios que no forman parte del tema de componentes.
 pub mod palette {
     use gpui_kit::{Hsla, rgb};
+
+    pub const ACCENT_RGB: u32 = 0xFC5F01;
 
     pub fn live() -> Hsla {
         rgb(0xFF3B4E).into()
@@ -218,13 +229,13 @@ pub mod palette {
         rgb(0x1F232B).into()
     }
     pub fn row_selected() -> Hsla {
-        rgb(0x2A2550).into()
+        rgb(0x42251A).into()
     }
     pub fn stage() -> Hsla {
         rgb(0x08090B).into()
     }
     pub fn accent() -> Hsla {
-        rgb(0x7C6CFF).into()
+        rgb(ACCENT_RGB).into()
     }
 }
 
@@ -238,14 +249,14 @@ fn apply_theme(cx: &mut App) {
         t.muted = rgb(0x1C1F26).into();
         t.muted_foreground = rgb(0x8B93A7).into();
         t.primary = palette::accent();
-        t.primary_hover = rgb(0x8F81FF).into();
-        t.primary_active = rgb(0x6A5AF0).into();
-        t.primary_foreground = rgb(0xFFFFFF).into();
+        t.primary_hover = rgb(0xFF7928).into();
+        t.primary_active = rgb(0xE65100).into();
+        t.primary_foreground = rgb(0x17100C).into();
         t.ring = palette::accent();
         t.button_primary = palette::accent();
-        t.button_primary_hover = rgb(0x8F81FF).into();
-        t.button_primary_active = rgb(0x6A5AF0).into();
-        t.button_primary_foreground = rgb(0xFFFFFF).into();
+        t.button_primary_hover = t.primary_hover;
+        t.button_primary_active = t.primary_active;
+        t.button_primary_foreground = t.primary_foreground;
         t.button_danger = palette::live();
         t.button_danger_hover = rgb(0xFF5A6A).into();
         t.button_danger_active = rgb(0xE5303F).into();
@@ -285,31 +296,31 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-+", ChatZoomIn, None),
         KeyBinding::new("cmd-=", ChatZoomIn, None),
         KeyBinding::new("cmd--", ChatZoomOut, None),
-        KeyBinding::new("backspace", DeleteSelected, Some("Midulive")),
-        KeyBinding::new("delete", DeleteSelected, Some("Midulive")),
-        KeyBinding::new("left", NudgeLeft, Some("Midulive")),
-        KeyBinding::new("right", NudgeRight, Some("Midulive")),
-        KeyBinding::new("up", NudgeUp, Some("Midulive")),
-        KeyBinding::new("down", NudgeDown, Some("Midulive")),
+        KeyBinding::new("backspace", DeleteSelected, Some("Flive")),
+        KeyBinding::new("delete", DeleteSelected, Some("Flive")),
+        KeyBinding::new("left", NudgeLeft, Some("Flive")),
+        KeyBinding::new("right", NudgeRight, Some("Flive")),
+        KeyBinding::new("up", NudgeUp, Some("Flive")),
+        KeyBinding::new("down", NudgeDown, Some("Flive")),
         // En el contexto de la ventana principal: dentro de un campo de texto
         // ganan los atajos propios del campo (deshacer texto, copiar texto).
-        KeyBinding::new("cmd-z", Undo, Some("Midulive")),
-        KeyBinding::new("cmd-shift-z", Redo, Some("Midulive")),
-        KeyBinding::new("cmd-y", Redo, Some("Midulive")),
-        KeyBinding::new("cmd-c", CopyItem, Some("Midulive")),
-        KeyBinding::new("cmd-v", PasteItem, Some("Midulive")),
+        KeyBinding::new("cmd-z", Undo, Some("Flive")),
+        KeyBinding::new("cmd-shift-z", Redo, Some("Flive")),
+        KeyBinding::new("cmd-y", Redo, Some("Flive")),
+        KeyBinding::new("cmd-c", CopyItem, Some("Flive")),
+        KeyBinding::new("cmd-v", PasteItem, Some("Flive")),
     ]);
 }
 
 /// Menús de la app, en el idioma actual (se rehacen al cambiarlo).
 pub fn set_menus(cx: &mut App) {
     cx.set_menus([
-        Menu::new("Midulive").items([
-            MenuItem::action(tr("Acerca de Midulive", "About Midulive"), ShowAbout),
+        Menu::new("Flive").items([
+            MenuItem::action(tr("Acerca de Flive", "About Flive"), ShowAbout),
             MenuItem::separator(),
             MenuItem::action(tr("Ajustes…", "Settings…"), OpenSettings),
             MenuItem::separator(),
-            MenuItem::action(tr("Salir de Midulive", "Quit Midulive"), Quit),
+            MenuItem::action(tr("Salir de Flive", "Quit Flive"), Quit),
         ]),
         Menu::new(tr("Edición", "Edit")).items([
             MenuItem::action(tr("Deshacer", "Undo"), Undo),

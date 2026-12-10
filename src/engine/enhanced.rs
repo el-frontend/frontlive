@@ -256,7 +256,7 @@ fn plan(config: Config, user_key: &str, canvases: &[CanvasInfo]) -> Result<Plan>
     if config.encoder_configurations.is_empty() {
         bail!("{}", tr("Twitch no ha devuelto calidades que codificar", "Twitch returned no qualities to encode"));
     }
-    // RTMPS si lo ofrece (Midulive cifra igual que con la ingesta normal).
+    // RTMPS si lo ofrece (Flive cifra igual que con la ingesta normal).
     let endpoint = ["RTMPS", "RTMP"]
         .iter()
         .find_map(|p| config.ingest_endpoints.iter().find(|e| e.protocol.eq_ignore_ascii_case(p)))

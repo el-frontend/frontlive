@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publica una versión nueva de Midulive desde este Mac. La firma y la notarización
+# Publica una versión nueva de Flive desde este Mac. La firma y la notarización
 # se hacen aquí: el certificado y la clave de notarización no salen del llavero.
 #
 #   ./scripts/release.sh 0.2.0      compila, firma, notariza y publica la versión 0.2.0
@@ -11,7 +11,7 @@
 # de subir nada, deshace el commit.
 #
 # Necesita el certificado «Developer ID Application» en el llavero, credenciales de
-# notarytool en el perfil MIDULIVE_NOTARY_PROFILE (por defecto «midulive»; ver
+# notarytool en el perfil MIDULIVE_NOTARY_PROFILE (por defecto «flive»; ver
 # docs/DEVELOPMENT.md) y `gh` con la sesión iniciada.
 set -eu
 cd "$(dirname "$0")/.."
@@ -25,7 +25,7 @@ esac
 VERSION=$1
 echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || die "versión no válida: $VERSION"
 TAG="v$VERSION"
-export MIDULIVE_NOTARY_PROFILE="${MIDULIVE_NOTARY_PROFILE:-midulive}"
+export MIDULIVE_NOTARY_PROFILE="${MIDULIVE_NOTARY_PROFILE:-flive}"
 
 [ -z "$(git status --porcelain)" ] || die "hay cambios sin commit"
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "las releases salen de main"
@@ -64,14 +64,14 @@ trap 'status=$?; [ "$status" = 0 ] || undo' EXIT
 trap 'exit 130' INT TERM
 
 ./scripts/package.sh
-xcrun stapler validate dist/Midulive.app >/dev/null || die "la app no ha salido notarizada"
+xcrun stapler validate dist/Flive.app >/dev/null || die "la app no ha salido notarizada"
 
-ZIP="dist/Midulive-$VERSION-macos-arm64.zip"
+ZIP="dist/Flive-$VERSION-macos-arm64.zip"
 NOTES=dist/release-notes.md
 git tag "$TAG"
 git push --quiet --atomic origin main "refs/tags/$TAG"
 trap - EXIT INT TERM
 
-gh release create "$TAG" "$ZIP" "$ZIP.sha256" --verify-tag --title "Midulive $VERSION" --notes-file "$NOTES" ||
+gh release create "$TAG" "$ZIP" "$ZIP.sha256" --verify-tag --title "Flive $VERSION" --notes-file "$NOTES" ||
 	die "$TAG ya está subida, pero la release no se ha creado. Reinténtalo con:
-  gh release create $TAG $ZIP $ZIP.sha256 --verify-tag --title 'Midulive $VERSION' --notes-file $NOTES"
+  gh release create $TAG $ZIP $ZIP.sha256 --verify-tag --title 'Flive $VERSION' --notes-file $NOTES"

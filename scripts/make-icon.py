@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Genera resources/AppIcon.icns: una antena de emisión en pixel-art sobre el mismo
-cuadrado oscuro redondeado que los iconos de midterm y Mini.
+"""Generate the Flive app icon and web assets from the ElFrontend SVG.
 
-Requiere Pillow e `iconutil` (macOS).  Uso: ./scripts/make-icon.py [preview.png]
+Requires rsvg-convert, Pillow and iconutil on macOS.
+Usage: ./scripts/make-icon.py [preview.png]
 """
+import io
 import subprocess
 import sys
 import tempfile
@@ -12,68 +13,55 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 SIZE = 1024
-SS = 4  # supersampling para suavizar el borde redondeado
-
-INKS = {
-    "L": (237, 237, 237),  # claro
-    "M": (163, 163, 168),  # gris medio
-    "B": (87, 168, 255),  # acento
-}
-
-# Punto en directo (acento) con dos ondas a cada lado; la exterior, más tenue.
-ART = [
-    "..M...........M..",
-    ".M.............M.",
-    "M...L.......L...M",
-    "M..L...BBB...L..M",
-    "M..L...BBB...L..M",
-    "M..L...BBB...L..M",
-    "M...L.......L...M",
-    ".M.............M.",
-    "..M...........M..",
-]
-PITCH = 38
-CELL = PITCH - 4
 
 
-def draw() -> Image.Image:
-    s = SIZE * SS
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    # Cuerpo: rejilla de iconos de macOS (cuadrado de 824 con 100 de margen), como midterm.
-    d.rounded_rectangle(
-        (100 * SS, 100 * SS, 924 * SS - 1, 924 * SS - 1),
-        radius=185 * SS,
-        fill=(11, 11, 11, 255),
-        outline=(41, 41, 41, 255),
-        width=6 * SS,
+def draw(root: Path) -> tuple[Image.Image, Image.Image]:
+    svg = root / "web/img/elfrontend-logo.svg"
+    png = subprocess.check_output(["rsvg-convert", "-w", str(SIZE), "-h", str(SIZE), str(svg)])
+    with Image.open(io.BytesIO(png)) as raster:
+        rgba = raster.convert("RGBA")
+    mark = rgba.crop(rgba.getchannel("A").getbbox())
+
+    def centered(image: Image.Image, width: int) -> None:
+        height = round(mark.height * width / mark.width)
+        image.alpha_composite(
+            mark.resize((width, height), Image.Resampling.LANCZOS),
+            ((SIZE - width) // 2, (SIZE - height) // 2),
+        )
+
+    logo = Image.new("RGBA", (SIZE, SIZE))
+    centered(logo, 876)
+
+    icon = Image.new("RGBA", (SIZE, SIZE))
+    ImageDraw.Draw(icon).rounded_rectangle(
+        (100, 100, 923, 923), radius=185, fill="#151515", outline="#353535", width=5
     )
-    width = PITCH * (len(ART[0]) - 1) + CELL
-    height = PITCH * (len(ART) - 1) + CELL
-    ox, oy = (SIZE - width) // 2, (SIZE - height) // 2
-    for r, row in enumerate(ART):
-        for c, ch in enumerate(row):
-            if ch in INKS:
-                x, y = (ox + c * PITCH) * SS, (oy + r * PITCH) * SS
-                d.rectangle((x, y, x + CELL * SS - 1, y + CELL * SS - 1), fill=INKS[ch])
-    return img.resize((SIZE, SIZE), Image.LANCZOS)
+    centered(icon, 672)
+    return icon, logo
 
 
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
-    master = draw()
-    if len(sys.argv) > 1:  # vista previa: ./scripts/make-icon.py preview.png
-        master.save(sys.argv[1])
+    icon, logo = draw(root)
+    if len(sys.argv) > 1:
+        icon.save(sys.argv[1])
         return
+
+    icon.resize((256, 256), Image.Resampling.LANCZOS).save(root / "docs/icon.png")
+    logo.resize((512, 512), Image.Resampling.LANCZOS).save(root / "web/img/icon.png")
+    logo.resize((64, 64), Image.Resampling.LANCZOS).save(root / "web/img/favicon.png")
+
     with tempfile.TemporaryDirectory() as tmp:
         iconset = Path(tmp) / "AppIcon.iconset"
         iconset.mkdir()
         for size in (16, 32, 128, 256, 512):
             for scale in (1, 2):
-                px = size * scale
-                img = master if px == SIZE else master.resize((px, px), Image.LANCZOS)
-                img.save(iconset / f"icon_{size}x{size}{'@2x' if scale == 2 else ''}.png")
-        out = root / "resources" / "AppIcon.icns"
+                pixels = size * scale
+                suffix = "@2x" if scale == 2 else ""
+                icon.resize((pixels, pixels), Image.Resampling.LANCZOS).save(
+                    iconset / f"icon_{size}x{size}{suffix}.png"
+                )
+        out = root / "resources/AppIcon.icns"
         subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(out)], check=True)
         print(f"Listo: {out}")
 

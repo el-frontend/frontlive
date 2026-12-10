@@ -177,7 +177,7 @@ pub struct Destination {
     /// Lienzo que recibe (sólo cuenta con el lienzo vertical activado).
     #[serde(default)]
     pub canvas: Canvas,
-    /// Twitch Enhanced Broadcasting: Midulive codifica las calidades que pide
+    /// Twitch Enhanced Broadcasting: Flive codifica las calidades que pide
     /// Twitch y las envía juntas por una sola conexión.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enhanced: bool,
@@ -1796,7 +1796,7 @@ impl Config {
             return PathBuf::from(dir).join("config.json");
         }
         let base = dirs::config_dir().unwrap_or_else(|| PathBuf::from("."));
-        base.join("Midulive").join("config.json")
+        base.join("Flive").join("config.json")
     }
 
     pub fn load() -> Self {

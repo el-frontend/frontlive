@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compila en release, genera dist/Midulive.app y lo instala en /Applications.
+# Compila en release, genera dist/Flive.app y lo instala en /Applications.
 #
 # La firma usa siempre el mismo certificado para que macOS conserve los permisos
 # (cámara, micrófono, grabación de pantalla) entre versiones. Por defecto toma el
@@ -7,22 +7,22 @@
 # MIDULIVE_SIGN_IDENTITY permite elegir otra.
 # Con firma ad-hoc (sin certificado) los permisos se pierden en cada compilación.
 #
-# Nunca cambia el bundle con Midulive abierta: macOS comprueba la firma de una app
+# Nunca cambia el bundle con Flive abierta: macOS comprueba la firma de una app
 # abierta contra lo que hay en disco y, si ya no coinciden, le deniega esos permisos
 # sin preguntar hasta que se reabre. Si está abierta, la versión nueva queda en
-# dist/pending/ y un proceso aparte la instala en cuanto cierras Midulive.
+# dist/pending/ y un proceso aparte la instala en cuanto cierras Flive.
 #
 #   ./scripts/bundle.sh              compila, firma e instala
-#   ./scripts/bundle.sh --no-install sólo genera dist/Midulive.app
-#   ./scripts/bundle.sh --pending    instala ya lo pendiente, si Midulive está cerrada
+#   ./scripts/bundle.sh --no-install sólo genera dist/Flive.app
+#   ./scripts/bundle.sh --pending    instala ya lo pendiente, si Flive está cerrada
 set -eu
 cd "$(dirname "$0")/.."
 SELF="$PWD/scripts/bundle.sh"
 
-APP=dist/Midulive.app
-DEST=/Applications/Midulive.app
+APP=dist/Flive.app
+DEST=/Applications/Flive.app
 PENDING_DIR=dist/pending
-PENDING=$PENDING_DIR/Midulive.app
+PENDING=$PENDING_DIR/Flive.app
 WAITER_PID=$PENDING_DIR/waiter.pid
 INSTALLED=0 OPEN=10 NOTHING=11 # resultados de install_pending
 
@@ -30,7 +30,7 @@ INSTALLED=0 OPEN=10 NOTHING=11 # resultados de install_pending
 is_open() { ps -axo command= | grep -E "^$DEST/Contents/MacOS/" >/dev/null; }
 
 notify() {
-	osascript -e "display notification \"$1\" with title \"Midulive\"" >/dev/null 2>&1 || true
+	osascript -e "display notification \"$1\" with title \"Flive\"" >/dev/null 2>&1 || true
 }
 
 # Todo lo que toca /Applications o dist/pending va bajo un candado: una instalación a mano y
@@ -63,7 +63,7 @@ stage_and_install() {
 	status=0
 	install_pending || status=$?
 	[ $status = $OPEN ] || return $status
-	echo "Midulive está abierta: la instalo en cuanto la cierres."
+	echo "Flive está abierta: la instalo en cuanto la cierres."
 	start_waiter
 }
 
@@ -84,8 +84,8 @@ wait_and_install() {
 			locked install_pending || status=$?
 			case $status in
 			"$INSTALLED")
-				echo "[$(date '+%F %T')] instalada al cerrar Midulive"
-				notify "Nueva versión instalada: ya puedes abrir Midulive."
+				echo "[$(date '+%F %T')] instalada al cerrar Flive"
+				notify "Nueva versión instalada: ya puedes abrir Flive."
 				return 0 ;;
 			"$OPEN") ;;             # se reabrió justo ahora: a seguir esperando
 			"$NOTHING") return 0 ;; # ya la instaló otro
@@ -104,7 +104,7 @@ case "${1:-}" in
 	locked install_pending || status=$?
 	case $status in
 	"$INSTALLED" | "$NOTHING") exit 0 ;;
-	"$OPEN") echo "Midulive sigue abierta: no la instalo." >&2; exit 1 ;;
+	"$OPEN") echo "Flive sigue abierta: no la instalo." >&2; exit 1 ;;
 	*) exit $status ;;
 	esac ;;
 esac
@@ -118,7 +118,7 @@ VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp target/release/midulive "$APP/Contents/MacOS/midulive"
+cp target/release/flive "$APP/Contents/MacOS/flive"
 cp resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 [ -f resources/AppIcon.icns ] && cp resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

@@ -1,4 +1,4 @@
-# Midulive guide
+# Flive guide
 
 ## Getting started
 
@@ -42,8 +42,8 @@ Turn it on in **Settings → Video** (1080×1920, 720×1280 or 4:5). It has its 
 
 ## Twitch
 
-- **Connect to Twitch** (Settings → Stream → Twitch) opens the browser to authorize Midulive; no password is ever typed in the app. The stream key, chat and stream info (title, category, tags, language) appear in the side panel.
-- **Enhanced Broadcasting**: Twitch picks the qualities it wants for your Mac; Midulive encodes them all on the Media Engine and sends them over one connection. With **Dual Format** it also sends the vertical canvas.
+- **Connect to Twitch** (Settings → Stream → Twitch) opens the browser to authorize Flive; no password is ever typed in the app. The stream key, chat and stream info (title, category, tags, language) appear in the side panel.
+- **Enhanced Broadcasting**: Twitch picks the qualities it wants for your Mac; Flive encodes them all on the Media Engine and sends them over one connection. With **Dual Format** it also sends the vertical canvas.
 - **Test mode**: Twitch receives the stream (Enhanced Broadcasting included) but doesn't publish it or notify followers. Check the result in Twitch Inspector.
 - Chat moderation commands (`/ban`, `/slow`, `/raid`…) autocomplete as you type.
 
@@ -78,16 +78,16 @@ Turn it on in **Settings → Video** (1080×1920, 720×1280 or 4:5). It has its 
 
 ## Importing from OBS
 
-With Midulive closed:
+With Flive closed:
 
 ```sh
-/Applications/Midulive.app/Contents/MacOS/midulive --import-obs --dry-run   # preview
-/Applications/Midulive.app/Contents/MacOS/midulive --import-obs             # import
+/Applications/Flive.app/Contents/MacOS/flive --import-obs --dry-run   # preview
+/Applications/Flive.app/Contents/MacOS/flive --import-obs             # import
 ```
 
 Imports the active OBS profile and scene collection: canvas, encoder, bitrates, recording folder, stream service, Aitum Multistream outputs, microphone and the main canvas's scenes and sources. Your previous settings are backed up first, and a report lists anything without an equivalent. `--obs-dir <folder>` reads another OBS installation.
 
 ## Files
 
-- Settings: `~/Library/Application Support/Midulive/config.json` (permissions `600`: it holds your stream keys).
-- Log: `~/Library/Logs/Midulive/midulive.log`.
+- Settings: `~/Library/Application Support/Flive/config.json` (permissions `600`: it holds your stream keys).
+- Log: `~/Library/Logs/Flive/flive.log`.
