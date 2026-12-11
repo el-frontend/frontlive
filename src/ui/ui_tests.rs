@@ -10,6 +10,59 @@ mod canvases;
 mod editing;
 mod bench;
 
+#[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
+fn studio_mode_applies_source_edits_and_holds_scene_switches(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, VisualTestContext, px, size};
+
+    let (handle, main) = open(cx);
+    main.update(cx, |m, cx| {
+        m.add_source("Fondo".into(), SourceKind::Color { rgb: 0x111111 }, cx);
+    });
+    cx.simulate_window_resize(handle, size(px(1320.), px(860.)));
+    let mut cx = VisualTestContext::from_window(handle, cx);
+    let click = |cx: &mut VisualTestContext, id| {
+        for _ in 0..3 {
+            cx.update(|window, cx| frame(window, cx));
+        }
+        let position = cx.debug_bounds(id).expect(id).center();
+        cx.simulate_click(position, Modifiers::default());
+    };
+
+    click(&mut cx, "studio-mode");
+    let original = main.update(&mut cx, |m, cx| {
+        let original = m.engine.program_scene();
+        let id = original.sources[0].id;
+        m.source_mut(id).unwrap().kind = SourceKind::Color { rgb: 0xff7700 };
+        m.scene_changed(cx);
+        assert_eq!(m.engine.program_scene(), original);
+        original
+    });
+    click(&mut cx, "studio-apply");
+    assert!(cx.debug_bounds("studio-program").is_some());
+    main.update(&mut cx, |m, cx| {
+        let applied = m.engine.program_scene();
+        assert_eq!(applied.id, original.id);
+        assert_eq!(applied.as_ref(), m.config.active_scene());
+        assert_eq!(applied.sources[0].kind, SourceKind::Color { rgb: 0xff7700 });
+        m.add_scene(cx);
+        assert_ne!(m.config.active_scene, applied.id);
+        assert_eq!(m.engine.program_scene(), applied);
+    });
+
+    click(&mut cx, "studio-mode");
+    cx.simulate_prompt_answer("Volver a programa");
+    cx.run_until_parked();
+    main.update(&mut cx, |m, cx| {
+        assert!(m.config.studio_program.is_none());
+        assert_eq!(m.config.active_scene, original.id);
+        assert_eq!(m.config.scenes.len(), 2);
+        m.add_source("Texto".into(), SourceKind::Color { rgb: 0xffffff }, cx);
+        assert_eq!(m.engine.program_scene().sources.len(), 2);
+        m.engine.shutdown();
+    });
+}
+
 /// Fuerza layout, prepaint y paint de un frame completo (detecta pánicos de render).
 fn frame(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     window.refresh();

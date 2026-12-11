@@ -1003,6 +1003,7 @@ impl Importer<'_> {
         if !scenes.is_empty() {
             config.active_scene = active_id.unwrap_or(scenes[0].id);
             config.scenes = scenes;
+            config.studio_program = None;
         }
     }
 

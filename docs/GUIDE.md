@@ -8,6 +8,12 @@
 
 macOS asks for camera, microphone and screen recording permission the first time each one is used.
 
+## Studio mode
+
+Turn on **Studio mode** in the top bar. Select a scene, arrange or add sources in **Preview**. **Program** shows the applied scene used for streaming and recording. Edits stay in Preview even when you edit the same scene that is in Program.
+
+Click **Apply changes** to send the preview to Program on both canvases with the transition selected in **Controls**. Preview stays on that scene so you can keep editing. If you leave Studio mode with a different preview, you can apply it or return to Program. Returning restores the Program scene as it was applied, while edits to other scenes stay in the scene list.
+
 ## Shortcuts
 
 | Keys | Action |
