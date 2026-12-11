@@ -1639,6 +1639,9 @@ pub struct Config {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub overlays: Vec<crate::overlays::Overlay>,
     pub active_scene: u64,
+    /// Escena aplicada a la salida. En modo estudio, la escena activa sigue siendo el borrador.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub studio_program: Option<Scene>,
     pub ui: UiSettings,
     /// Cuenta de Twitch conectada con «Conectar con Twitch».
     pub twitch: Option<TwitchAccount>,
@@ -1753,6 +1756,7 @@ impl Default for Config {
             scenes: vec![scene],
             overlays: Vec::new(),
             active_scene,
+            studio_program: None,
             ui: UiSettings::default(),
             twitch: None,
             youtube: None,
@@ -1872,6 +1876,7 @@ impl Config {
         let initial_max = self
             .scenes
             .iter()
+            .chain(&self.studio_program)
             .flat_map(|s| std::iter::once(s.id).chain(s.sources.iter().map(|x| x.id)))
             .chain(self.destinations.iter().map(|d| d.id))
             .max()
@@ -1886,7 +1891,11 @@ impl Config {
                 seen_ids.insert(dest.id);
             }
         }
-        for scene in &mut self.scenes {
+        let mut program_ids = std::collections::HashSet::new();
+        for (scene, published) in self.scenes.iter_mut().map(|scene| (scene, false))
+            .chain(self.studio_program.iter_mut().map(|scene| (scene, true)))
+        {
+            let seen_ids = if published { &mut program_ids } else { &mut seen_ids };
             if scene.id == 0 || !seen_ids.insert(scene.id) {
                 scene.id = new_id();
                 seen_ids.insert(scene.id);
@@ -2090,7 +2099,7 @@ impl Config {
             return;
         }
         let (main, vertical) = (self.canvas_size(Canvas::Main), self.canvas_size(Canvas::Vertical));
-        for source in self.scenes.iter_mut().flat_map(|s| s.sources.iter_mut()) {
+        for source in self.scenes.iter_mut().chain(&mut self.studio_program).flat_map(|s| s.sources.iter_mut()) {
             if source.vertical.is_none() {
                 source.vertical = Some(source.layout(Canvas::Main).mapped(main, vertical));
             }
@@ -2099,7 +2108,7 @@ impl Config {
 
     /// Alguna escena tiene fuentes que sólo salen en Twitch.
     pub fn has_twitch_only_sources(&self) -> bool {
-        self.scenes.iter().flat_map(|s| &s.sources).any(|s| s.kind.twitch_only())
+        self.scenes.iter().chain(&self.studio_program).flat_map(|s| &s.sources).any(|s| s.kind.twitch_only())
     }
 
     /// Fuente nueva con su disposición por defecto en cada lienzo.

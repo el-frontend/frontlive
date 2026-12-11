@@ -456,7 +456,10 @@ impl MainView {
         self.engine.set_vertical(vertical.enabled.then_some((vertical.width, vertical.height)));
         if vertical.enabled {
             self.config.ensure_vertical_layouts();
-            self.engine.set_scene(self.config.active_scene());
+            if let Some(program) = &self.config.studio_program {
+                self.engine.set_scene(program);
+            }
+            self.sync_edit_scene();
         }
         self.engine.set_preview_canvases(self.shown_canvases());
         self.drag = None;
@@ -624,14 +627,119 @@ impl MainView {
 
     // ----- cambios -----
 
+    fn sync_edit_scene(&self) {
+        let scene = self.config.active_scene();
+        if self.in_studio_mode() {
+            self.engine.set_studio_scene(Some(scene));
+        } else {
+            self.engine.set_scene(scene);
+        }
+    }
+
+    fn in_studio_mode(&self) -> bool {
+        self.config.studio_program.is_some()
+    }
+
+    fn studio_pending(&self) -> bool {
+        self.config.studio_program.as_ref().is_some_and(|program| program != self.config.active_scene())
+    }
+
+    fn apply_studio_scene(&mut self, cx: &mut Context<Self>) {
+        if !self.studio_pending() {
+            return;
+        }
+        self.drag = None;
+        let program = self.engine.program_scene();
+        let vertical = self.config.vertical.enabled;
+        let visible = |source: &Source| source.visible || (vertical && source.layout(Canvas::Vertical).visible);
+        let now = now_ms();
+        let preview = self.config.active_scene_mut();
+        for source in preview.sources.iter_mut().filter(|source| visible(source)) {
+            if !program.sources.iter().any(|old| old.id == source.id && visible(old))
+                && let SourceKind::Countdown(countdown) = &mut source.kind
+            {
+                countdown.on_shown(now);
+            }
+        }
+        self.engine.set_studio_scene(Some(preview));
+        self.engine.take_preview(preview);
+        self.config.studio_program = Some(preview.clone());
+        self.dirty = true;
+        cx.notify();
+    }
+
+    fn toggle_studio_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.in_studio_mode() {
+            self.config.studio_program = Some(self.engine.program_scene().as_ref().clone());
+            self.drag = None;
+            self.sync_edit_scene();
+            self.dirty = true;
+            cx.notify();
+        } else if self.studio_pending() {
+            let answer = window.prompt(
+                PromptLevel::Warning,
+                tr("¿Salir del modo estudio?", "Leave studio mode?"),
+                Some(tr(
+                    "Puedes aplicar la vista previa o volver a la escena de programa. Volver restaura esa escena tal como está al aire.",
+                    "Apply the preview or return to the program scene. Returning restores that scene as it is on air.",
+                )),
+                &[
+                    PromptButton::cancel(tr("Cancelar", "Cancel")),
+                    PromptButton::new(tr("Aplicar y salir", "Apply and leave")),
+                    PromptButton::new(tr("Volver a programa", "Return to program")),
+                ],
+                cx,
+            );
+            cx.spawn(async move |this, cx| {
+                if let Ok(choice @ (1 | 2)) = answer.await {
+                    this.update(cx, |this, cx| this.leave_studio(choice == 1, cx)).ok();
+                }
+            }).detach();
+        } else {
+            self.leave_studio(false, cx);
+        }
+    }
+
+    fn leave_studio(&mut self, apply: bool, cx: &mut Context<Self>) {
+        if !self.in_studio_mode() {
+            return;
+        }
+        if apply {
+            self.apply_studio_scene(cx);
+        } else if self.studio_pending() {
+            let program = self.engine.program_scene();
+            if let Some(scene) = self.config.scenes.iter_mut().find(|scene| scene.id == program.id) {
+                *scene = program.as_ref().clone();
+            } else {
+                self.config.scenes.push(program.as_ref().clone());
+            }
+            self.config.active_scene = program.id;
+            self.selected = None;
+            self.note_scene_switch();
+            self.countdowns_shown = countdowns_shown(&self.config);
+            self.history.record(&self.config.scenes, self.config.active_scene, true);
+            self.engine.set_scenes(&self.config.scenes);
+            self.dirty = true;
+        }
+        self.config.studio_program = None;
+        self.drag = None;
+        self.engine.set_studio_scene(None);
+        self.dirty = true;
+        cx.notify();
+    }
+
     /// Tras modificar la escena activa: actualiza el motor, lo apunta en el
     /// historial de deshacer y marca para guardar.
     pub fn scene_changed(&mut self, cx: &mut Context<Self>) {
         self.note_scene_switch();
-        self.countdowns_on_shown();
+        if self.in_studio_mode() {
+            self.countdowns_shown = countdowns_shown(&self.config);
+        } else {
+            self.countdowns_on_shown();
+        }
         self.history.record(&self.config.scenes, self.config.active_scene, true);
         self.engine.set_scenes(&self.config.scenes);
-        self.engine.set_scene(self.config.active_scene());
+        self.sync_edit_scene();
         self.dirty = true;
         cx.notify();
     }
@@ -651,12 +759,22 @@ impl MainView {
         for source in self.config.scenes.iter_mut().flat_map(|s| &mut s.sources) {
             changed |= source.sync_display(&displays);
         }
+        if let Some(program) = &mut self.config.studio_program {
+            let mut program_changed = false;
+            for source in &mut program.sources {
+                program_changed |= source.sync_display(&displays);
+            }
+            if program_changed {
+                self.engine.set_scene(program);
+                changed = true;
+            }
+        }
         if !changed {
             return;
         }
         self.history.patch(|source| source.sync_display(&displays));
         self.engine.set_scenes(&self.config.scenes);
-        self.engine.set_scene(self.config.active_scene());
+        self.sync_edit_scene();
         self.dirty = true;
         cx.notify();
     }
@@ -1471,8 +1589,9 @@ impl MainView {
     /// señal, fuentes en negro o sin imagen y destinos activos sin clave.
     pub fn preflight(&self) -> Vec<String> {
         let mic_live = self.engine.mixer().mic.is_live();
-        let health = self.engine.frame_health(self.config.active_scene());
-        preflight_problems(&self.config, mic_live, &health)
+        let program = self.engine.program_scene();
+        let health = self.engine.frame_health(&program);
+        preflight_scene(&self.config, &program, mic_live, &health)
     }
 
     pub fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2040,6 +2159,14 @@ impl Render for TopBar {
                 h_flex()
                     .gap_2()
                     .pr_3()
+                    .child(own_clicks(
+                        Button::new("studio-mode")
+                            .debug_selector(|| "studio-mode".into())
+                            .small()
+                            .map(|button| if m.in_studio_mode() { button.primary() } else { button.outline() })
+                            .label(tr("Modo estudio", "Studio mode"))
+                            .on_click(on(&main, |m, _: &ClickEvent, window, cx| m.toggle_studio_mode(window, cx))),
+                    ))
                     .child(Button::new("open-overlays").debug_selector(|| "open-overlays".into()).outline().small().icon(AppIcon::Layers.icon()).label("Overlays")
                         .on_click(on(&main, |_, _: &ClickEvent, window, cx| super::overlays::open(window, cx))))
                     .when(stats.streaming, |el| {
@@ -2434,8 +2561,11 @@ impl Render for PreviewView {
         });
         let empty = m.config.active_scene().sources.is_empty();
         self.engine.preview_seen();
-        let frames: ArrayVec<(Canvas, crate::engine::sys::PixelBuffer), 2> =
-            canvases.iter().filter_map(|(c, _)| Some((*c, self.engine.preview_frame(*c)?))).collect();
+        let studio = m.in_studio_mode();
+        let frames: ArrayVec<(Canvas, crate::engine::sys::PixelBuffer), 2> = canvases.iter().filter_map(|(canvas, _)| {
+            let frame = if studio { self.engine.studio_frame(*canvas) } else { self.engine.preview_frame(*canvas) };
+            Some((*canvas, frame?))
+        }).collect();
         let hide_chat = self.hide_chat_buttons(cx);
         let twitch_marks = self.twitch_marks(cx);
         let muted = cx.theme().muted_foreground;
@@ -2444,10 +2574,11 @@ impl Render for PreviewView {
         let engine = self.engine.clone();
         let bounds_cell = self.bounds.clone();
         let accent = palette::accent();
-        div()
+        let editor = div()
             .id("stage")
             .flex_1()
-            .min_h(px(PREVIEW_MIN_HEIGHT))
+            .min_w_0()
+            .min_h(px(if studio { 0. } else { PREVIEW_MIN_HEIGHT }))
             .w_full()
             .bg(palette::stage())
             .p(px(STAGE_PADDING))
@@ -2584,7 +2715,66 @@ impl Render for PreviewView {
                     )
                     .children(twitch_marks)
                     .children(hide_chat),
+            );
+        if !studio {
+            return editor.into_any_element();
+        }
+
+        let program = self.engine.program_scene();
+        let program_canvases = m.shown_canvas_sizes();
+        let program_frames: ArrayVec<_, 2> = program_canvases.iter().filter_map(|(canvas, _)| {
+            Some((*canvas, self.engine.preview_frame(*canvas)?))
+        }).collect();
+        let program_status = if m.stats.streaming || m.stats.recording { palette::live() } else { muted };
+        let panel_header = |label: &'static str, scene: String, color: Hsla| {
+            h_flex().h(px(44.)).px_3().gap_2().bg(cx.theme().muted)
+                .child(div().flex_none().text_sm().font_semibold().text_color(color).child(label))
+                .child(div().flex_1().min_w_0().text_xs().text_color(muted).truncate().child(scene))
+        };
+        h_flex()
+            .flex_1()
+            .min_w_0()
+            .min_h(px(PREVIEW_MIN_HEIGHT))
+            .gap(px(1.))
+            .bg(cx.theme().border)
+            .child(
+                v_flex()
+                    .flex_1().min_w_0().h_full()
+                    .child(
+                        panel_header(tr("Vista previa", "Preview"), m.config.active_scene().name.clone(), foreground)
+                            .child(Button::new("studio-apply")
+                                .debug_selector(|| "studio-apply".into())
+                                .primary().small().flex_none()
+                                .label(tr("Aplicar cambios", "Apply changes"))
+                                .disabled(!m.studio_pending())
+                                .tooltip(tr("Pasa la vista previa a programa con la transición seleccionada", "Send the preview to program with the selected transition"))
+                                .on_click(on(&self.main, |m, _: &ClickEvent, _, cx| m.apply_studio_scene(cx)))),
+                    )
+                    .child(editor),
             )
+            .child(
+                v_flex()
+                    .flex_1().min_w_0().h_full()
+                    .debug_selector(|| "studio-program".into())
+                    .child(panel_header(tr("Programa", "Program"), program.name.clone(), program_status))
+                    .child(
+                        div().flex_1().min_h_0().w_full().bg(palette::stage()).p(px(STAGE_PADDING))
+                            .child(canvas(
+                                move |bounds, _, _| canvas_rects(bounds, &program_canvases),
+                                move |_, rects, window, cx| {
+                                    for (canvas, rect) in &rects {
+                                        if let Some((_, frame)) = program_frames.iter().find(|(c, _)| c == canvas) {
+                                            window.paint_surface(*rect, frame.0.clone());
+                                        }
+                                        if rects.len() > 1 {
+                                            paint_canvas_label(*canvas, *rect, false, foreground, muted, window, cx);
+                                        }
+                                    }
+                                },
+                            ).size_full()),
+                    ),
+            )
+            .into_any_element()
     }
 }
 
@@ -3051,7 +3241,12 @@ fn source_menu(menu: PopupMenu, main: &WeakEntity<MainView>, id: u64, can_paste:
 }
 
 /// Problemas que conviene revisar antes de emitir (vacío: todo en orden).
+#[cfg(test)]
 pub fn preflight_problems(config: &Config, mic_live: bool, health: &[(u64, FrameHealth)]) -> Vec<String> {
+    preflight_scene(config, config.active_scene(), mic_live, health)
+}
+
+fn preflight_scene(config: &Config, scene: &Scene, mic_live: bool, health: &[(u64, FrameHealth)]) -> Vec<String> {
     let mut problems = Vec::new();
     let audio = &config.audio;
     if audio.mic_enabled && audio.mic_muted {
@@ -3065,7 +3260,6 @@ pub fn preflight_problems(config: &Config, mic_live: bool, health: &[(u64, Frame
             .into(),
         );
     }
-    let scene = config.active_scene();
     for (id, state) in health {
         let Some(source) = scene.sources.iter().find(|s| s.id == *id) else { continue };
         match state {

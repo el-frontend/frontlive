@@ -8,6 +8,12 @@
 
 macOS asks for camera, microphone and screen recording permission the first time each one is used.
 
+## Studio mode
+
+Turn on **Studio mode** in the top bar. Select a scene, arrange its sources or add an overlay in **Preview**. **Program** shows the applied scene used for streaming and recording. Edits stay in Preview even when you edit the same scene that is in Program.
+
+Click **Apply changes** to send the preview to Program on both canvases with the transition selected in **Controls**. Preview stays on that scene so you can keep editing. If you leave Studio mode with a different preview, you can apply it or return to Program. Returning restores the Program scene as it was applied, while edits to other scenes stay in the scene list.
+
 ## Overlays
 
 Open **Overlays** in the top bar. Choose **Create scene** for a new scene, or **Add to scene** to keep your current sources and add the overlay's layers. Use `⌘Z` to undo the addition in one step. For vertical overlays, enable the vertical canvas in **Settings → Video**.
