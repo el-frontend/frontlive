@@ -1654,6 +1654,8 @@ struct RenderScene {
     frames: HashMap<usize, RenderInput>,
     /// Final (ms UNIX) y segundos visibles en la última comprobación.
     clocks: Vec<(u64, u64)>,
+    banners: HashMap<u64, (crate::config::BannerFormat, Instant)>,
+    banner_moving: bool,
 }
 
 impl RenderScene {
@@ -1669,6 +1671,8 @@ impl RenderScene {
         });
         let mut frames = HashMap::new();
         let mut clocks = Vec::new();
+        let mut banners = HashMap::new();
+        let started = Instant::now();
         for (i, source) in layout.sources.iter().enumerate() {
             if !source.visible || source.w < 1.0 || source.h < 1.0 || source.opacity <= 0.001 {
                 continue;
@@ -1688,8 +1692,29 @@ impl RenderScene {
             {
                 clocks.push((ends_at_ms, u64::MAX));
             }
+            if let SourceKind::Banner(banner) = &source.kind {
+                banners.insert(source.id, (banner.format, started));
+            }
         }
-        Self { original: original.clone(), layout, size, frames, clocks }
+        Self { original: original.clone(), layout, size, frames, clocks, banners, banner_moving: false }
+    }
+
+    fn inherit_banners(&mut self, previous: Option<&Self>, tick: Instant) {
+        for (id, (format, started)) in &mut self.banners {
+            *started = previous.and_then(|scene| scene.banners.get(id))
+                .filter(|(old, _)| old == format)
+                .map_or(tick, |(_, started)| *started);
+        }
+    }
+
+    fn banners_changed(&mut self, tick: Instant) -> bool {
+        use super::compositor::BANNER_ENTRANCE;
+        let moving = self.banners.values().any(|(format, started)| {
+            *format == crate::config::BannerFormat::Ticker || tick.saturating_duration_since(*started) < BANNER_ENTRANCE
+        });
+        // Compone también el primer fotograma en reposo.
+        let was_moving = std::mem::replace(&mut self.banner_moving, moving);
+        moving || was_moving
     }
 
     fn changed(&mut self, now_ms: u64) -> bool {
@@ -1707,7 +1732,12 @@ impl RenderScene {
     }
 
     fn layers(&self, comp: &mut Compositor, now_ms: u64) -> Vec<super::compositor::Layer> {
-        comp.compose_at(&self.layout, now_ms, |i| self.frames.get(&i)?.slot.frame())
+        comp.compose_at(
+            &self.layout,
+            now_ms,
+            |id| self.banners.get(&id).map(|(_, started)| *started),
+            |i| self.frames.get(&i)?.slot.frame(),
+        )
     }
 }
 
@@ -1791,7 +1821,9 @@ impl StudioRender {
         comp.set_clock(tick);
         comp.set_canvas(size.0, size.1);
         if refresh {
-            self.scene = Some(RenderScene::resolve(original, canvas, size, slots));
+            let mut next = RenderScene::resolve(original, canvas, size, slots);
+            next.inherit_banners(self.scene.as_ref(), tick);
+            self.scene = Some(next);
         }
         let scene = self.scene.as_mut().unwrap();
         if refresh || settings_changed {
@@ -1801,7 +1833,8 @@ impl StudioRender {
         }
         let feeds_changed = comp.update_feeds(chat_messages, false);
         let inputs_changed = scene.changed(wall_ms);
-        if !(refresh || settings_changed || self.last_size != target || inputs_changed || feeds_changed
+        let banners_changed = scene.banners_changed(tick);
+        if !(refresh || settings_changed || self.last_size != target || inputs_changed || banners_changed || feeds_changed
             || comp.waiting_for_images() || comp.has_fresh_images() || comp.animating() || comp.needs_chat_settle())
         {
             return None;
@@ -2027,7 +2060,7 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
             let sources = scene.sources.iter().chain(transition.iter().flat_map(|(from, _, _)| from.sources.iter()));
             for source in sources {
                 let rasterized = matches!(source.kind, SourceKind::Image { .. } | SourceKind::Text { .. }
-                    | SourceKind::Chat(_) | SourceKind::ChatFeed(_) | SourceKind::Countdown(_)
+                    | SourceKind::Banner(_) | SourceKind::Chat(_) | SourceKind::ChatFeed(_) | SourceKind::Countdown(_)
                     | SourceKind::TwitchAlerts(_));
                 let visible = ((is_live[0] || preview_target[0]) && source.visible)
                     || ((is_live[1] || preview_target[1]) && source.layout(Canvas::Vertical).visible);
@@ -2094,17 +2127,27 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
                 comp.set_canvas(size.0, size.1);
                 let refresh = slots_changed || scenes[i].as_ref().is_none_or(|s| s.size != size || !Arc::ptr_eq(&s.original, &scene));
                 if refresh {
-                    scenes[i] = Some(RenderScene::resolve(&scene, canvas, size, &last_slots));
+                    let mut next = RenderScene::resolve(&scene, canvas, size, &last_slots);
+                    next.inherit_banners(scenes[i].as_ref(), tick);
+                    let previous = scenes[i].replace(next);
+                    if let Some((from, ..)) = &transition
+                        && previous.as_ref().is_some_and(|s| s.size == size && Arc::ptr_eq(&s.original, from))
+                    {
+                        outgoing[i] = previous;
+                    }
                 }
                 let shown = scenes[i].as_mut().unwrap();
                 let inputs_changed = shown.changed(wall_ms);
+                let banners_changed = shown.banners_changed(tick);
                 let from = transition.as_ref().map(|(from, t, kind)| {
                     if slots_changed || outgoing[i].as_ref().is_none_or(|s| s.size != size || !Arc::ptr_eq(&s.original, from)) {
-                        outgoing[i] = Some(RenderScene::resolve(from, canvas, size, &last_slots));
+                        let mut next = RenderScene::resolve(from, canvas, size, &last_slots);
+                        next.inherit_banners(outgoing[i].as_ref(), tick);
+                        outgoing[i] = Some(next);
                     }
                     (outgoing[i].as_ref().unwrap(), *t, *kind)
                 });
-                let rerender = inputs_changed || refresh || settings_changed || transition_ended || from.is_some()
+                let rerender = inputs_changed || banners_changed || refresh || settings_changed || transition_ended || from.is_some()
                     || was_live[i] != is_live[i] || (encoder.is_some() && outputs[i].is_none())
                     || comp.waiting_for_images() || comp.has_fresh_images()
                     || comp.animating() || comp.needs_chat_settle() || feeds_changed[i];

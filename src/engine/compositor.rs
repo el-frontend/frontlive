@@ -7,9 +7,11 @@
 //!
 //! CoreImage sólo se usa para rasterizar texto e imágenes una vez (al cambiar).
 
+mod banners;
 mod chat_feed;
 mod twitch_alerts;
 
+pub(super) use banners::BANNER_ENTRANCE;
 
 use super::sys::{BufferPool, ColorMatrix, PixelBuffer};
 use crate::config::{
@@ -803,13 +805,14 @@ impl Compositor {
     /// Resuelve la escena en una lista de capas (no renderiza aún).
     #[cfg(test)]
     pub fn compose(&mut self, scene: &Scene, frame_for: impl FnMut(usize) -> Option<SourceFrame>) -> Vec<Layer> {
-        self.compose_at(scene, crate::config::now_ms(), frame_for)
+        self.compose_at(scene, crate::config::now_ms(), |_| None, frame_for)
     }
 
     pub fn compose_at(
         &mut self,
         scene: &Scene,
         now_ms: u64,
+        banner_start: impl Fn(u64) -> Option<std::time::Instant>,
         mut frame_for: impl FnMut(usize) -> Option<SourceFrame>,
     ) -> Vec<Layer> {
         self.seen_loaded_seq = self.cache.borrow().loaded_seq;
@@ -822,6 +825,12 @@ impl Compositor {
                 continue;
             }
             let frame = match &source.kind {
+                SourceKind::Banner(banner) => {
+                    let elapsed = banner_start(source.id)
+                        .map_or(BANNER_ENTRANCE, |start| self.clock.saturating_duration_since(start));
+                    self.compose_banner(source, banner, elapsed, &mut layers);
+                    continue;
+                }
                 SourceKind::TwitchAlerts(style) => {
                     self.compose_twitch_alerts(source, style);
                     continue;

@@ -24,6 +24,12 @@ Open **Overlays** in the top bar. Choose **Create scene** for a new scene, or **
 
 **Import files** accepts one PNG, a horizontal and vertical PNG selected together, a standalone HTML file, or a folder with `index.html` and its assets. Flive saves a copy in the current profile. **Add widget URL** accepts an HTTP(S) URL for a browser overlay, including hosted alerts and widgets.
 
+### Titles and banners
+
+In **Overlays → Titles and banners**, choose a **Lower third** with an optional subtitle, a centered **Banner**, or a scrolling **Ticker**. Enter your text and click **Add** to save it to the current scene. Use **Show** and **Hide** for both canvases, or the eye in **Sources** for the canvas you are editing. Drag the source in each canvas to set its position independently.
+
+In **Studio mode**, close Overlays to check the result in **Preview**, then click **Apply changes** to show it in **Program**.
+
 ## Shortcuts
 
 | Keys | Action |

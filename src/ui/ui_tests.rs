@@ -118,6 +118,62 @@ fn overlay_gallery_imports_and_adds_layers_to_a_scene(cx: &mut TestAppContext) {
     main.update(&mut cx, |m, _| m.engine.shutdown());
 }
 
+#[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
+fn banners_are_prepared_hidden_and_reach_program_only_on_apply(cx: &mut TestAppContext) {
+    use crate::config::BannerFormat;
+    use gpui_kit::{Modifiers, VisualTestContext, px, size};
+
+    let (handle, main) = open(cx);
+    cx.simulate_window_resize(handle, size(px(1320.), px(860.)));
+    let mut cx = VisualTestContext::from_window(handle, cx);
+    let click = |cx: &mut VisualTestContext, id: &'static str| {
+        for _ in 0..3 {
+            cx.update(|window, cx| frame(window, cx));
+        }
+        let position = cx.debug_bounds(id).expect(id).center();
+        cx.simulate_click(position, Modifiers::default());
+    };
+
+    click(&mut cx, "studio-mode");
+    click(&mut cx, "open-overlays");
+    click(&mut cx, "overlay-banners");
+    click(&mut cx, "banner-format-2");
+    click(&mut cx, "banner-text");
+    cx.simulate_input("Siguiente bloque: demostración");
+    click(&mut cx, "save-banner");
+    let id = main.read_with(&cx, |m, _| {
+        let source = &m.config.active_scene().sources[0];
+        let SourceKind::Banner(banner) = &source.kind else { panic!("se esperaba un cintillo") };
+        assert_eq!(banner.format, BannerFormat::Ticker);
+        assert_eq!(banner.text, "Siguiente bloque: demostración");
+        assert!(Canvas::ALL.into_iter().all(|canvas| !source.layout(canvas).visible));
+        assert_ne!(source.layout(Canvas::Main), source.layout(Canvas::Vertical));
+        source.id
+    });
+    click(&mut cx, "toggle-banner");
+    main.read_with(&cx, |m, _| {
+        let source = &m.config.active_scene().sources[0];
+        assert!(Canvas::ALL.into_iter().all(|canvas| source.layout(canvas).visible));
+        assert!(m.engine.program_scene().sources.is_empty());
+    });
+    click(&mut cx, "close-overlays");
+    click(&mut cx, "studio-apply");
+    main.read_with(&cx, |m, _| assert_eq!(m.engine.program_scene().sources[0].id, id));
+
+    click(&mut cx, "open-overlays");
+    click(&mut cx, "overlay-banners");
+    click(&mut cx, "toggle-banner");
+    main.read_with(&cx, |m, _| assert!(m.engine.program_scene().sources[0].visible));
+    click(&mut cx, "close-overlays");
+    click(&mut cx, "studio-apply");
+    main.update(&mut cx, |m, _| {
+        let program = m.engine.program_scene();
+        assert!(Canvas::ALL.into_iter().all(|canvas| !program.sources[0].layout(canvas).visible));
+        m.engine.shutdown();
+    });
+}
+
 /// Fuerza layout, prepaint y paint de un frame completo (detecta pánicos de render).
 fn frame(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     window.refresh();

@@ -849,6 +849,7 @@ pub enum SourceKind {
     },
     Color { rgb: u32 },
     Text { text: String, size: f32, rgb: u32 },
+    Banner(Banner),
     Countdown(Countdown),
     /// «Chat individual»: el mensaje elegido en el panel de chat para mostrarlo en el directo.
     Chat(ChatOverlayStyle),
@@ -858,6 +859,60 @@ pub enum SourceKind {
     Browser(BrowserSource),
     /// Suscripciones y regalos de Twitch: sólo salen en la emisión de Twitch.
     TwitchAlerts(TwitchAlertStyle),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BannerFormat {
+    #[default]
+    LowerThird,
+    Banner,
+    Ticker,
+}
+
+impl BannerFormat {
+    pub const ALL: [Self; 3] = [Self::LowerThird, Self::Banner, Self::Ticker];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::LowerThird => tr("Rótulo", "Lower third"),
+            Self::Banner => "Banner",
+            Self::Ticker => tr("Cintillo", "Ticker"),
+        }
+    }
+
+    fn rect(self, (cw, ch): (u32, u32)) -> Rect {
+        let (cw, ch) = (cw as f32, ch as f32);
+        let unit = cw.min(ch);
+        let vertical = ch > cw;
+        let (width, height) = match self {
+            Self::LowerThird => (if vertical { 0.88 } else { 0.49 }, 0.104),
+            Self::Banner => (0.90, 0.082),
+            Self::Ticker => (0.90, 0.061),
+        };
+        let (w, h) = ((cw * width).round().max(1.), (unit * height).round().max(1.));
+        let x = if self == Self::LowerThird && !vertical { cw * 0.05 } else { (cw - w) / 2. };
+        let margin = ch * if vertical { 0.15 } else { 0.06 };
+        (x.round(), (ch - h - margin).round(), w, h)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Banner {
+    pub format: BannerFormat,
+    pub text: String,
+    pub subtitle: String,
+}
+
+impl Banner {
+    fn line(text: &str, limit: usize) -> String {
+        text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(limit).collect()
+    }
+
+    pub fn sanitize(&mut self) {
+        self.text = Self::line(&self.text, if self.format == BannerFormat::Ticker { 200 } else { 100 });
+        self.subtitle = Self::line(&self.subtitle, 100);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1251,6 +1306,7 @@ impl SourceKind {
         !matches!(
             self,
             SourceKind::Color { .. }
+                | SourceKind::Banner(_)
                 | SourceKind::Countdown(_)
                 | SourceKind::Chat(_)
                 | SourceKind::ChatFeed(_)
@@ -1285,6 +1341,7 @@ impl SourceKind {
             SourceKind::Video { .. } => tr("Vídeo", "Video"),
             SourceKind::Color { .. } => "Color",
             SourceKind::Text { .. } => tr("Texto", "Text"),
+            SourceKind::Banner(banner) => banner.format.label(),
             SourceKind::Countdown(_) => tr("Cuenta atrás", "Countdown"),
             SourceKind::Chat(_) => tr("Chat individual", "Chat message"),
             SourceKind::ChatFeed(_) => "Chat",
@@ -1554,6 +1611,7 @@ impl Source {
             SourceKind::Text { size, text, .. } => {
                 (48.0, 48.0, (text.chars().count() as f32 * size * 0.6).max(64.0), size * 1.3)
             }
+            SourceKind::Banner(banner) => banner.format.rect(canvas),
             SourceKind::Countdown(countdown) => {
                 // Estimación; la UI la sustituye por la medida real del texto.
                 let style = &countdown.style;
@@ -1922,6 +1980,7 @@ impl Config {
                 source.effects.border_width = finite_clamp(source.effects.border_width, 0.0, 0.0, 512.0);
                 match &mut source.kind {
                     SourceKind::Text { size, .. } => *size = finite_clamp(*size, 48.0, 4.0, 2000.0),
+                    SourceKind::Banner(banner) => banner.sanitize(),
                     SourceKind::Chat(style) => style.size = finite_clamp(style.size, ChatOverlayStyle::SIZE, 8.0, 500.0),
                     SourceKind::ChatFeed(feed) => {
                         let default = ChatFeed::default();
@@ -2114,7 +2173,7 @@ impl Config {
     /// Fuente nueva con su disposición por defecto en cada lienzo.
     pub fn new_source(&self, name: impl Into<String>, kind: SourceKind) -> Source {
         let mut source = Source::new(name, kind.clone(), self.canvas_size(Canvas::Main));
-        if self.vertical.enabled {
+        if self.vertical.enabled || matches!(kind, SourceKind::Banner(_)) {
             let vertical = Source::new("", kind, self.canvas_size(Canvas::Vertical));
             source.vertical = Some(vertical.layout(Canvas::Main));
         }

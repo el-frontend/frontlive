@@ -1,5 +1,7 @@
 //! Selector de overlays preestablecidos e importados.
 
+mod banners;
+
 use super::controls::{FIELD_HEIGHT, text_field};
 use super::main_view::MainView;
 use super::{AppIcon, clipboard, measured::Measured, palette};
@@ -25,6 +27,8 @@ enum Selection {
 
 struct Gallery {
     main: WeakEntity<MainView>,
+    banners: Entity<banners::Panel>,
+    show_banners: bool,
     selected: Selection,
     url: Entity<InputState>,
     show_url: bool,
@@ -33,12 +37,22 @@ struct Gallery {
 }
 
 pub(super) fn open(window: &mut Window, cx: &mut Context<MainView>) {
+    open_gallery(None, window, cx);
+}
+
+pub(super) fn edit_banner(id: u64, window: &mut Window, cx: &mut Context<MainView>) {
+    open_gallery(Some(id), window, cx);
+}
+
+fn open_gallery(banner: Option<u64>, window: &mut Window, cx: &mut Context<MainView>) {
     if window.has_active_dialog(cx) {
         return;
     }
-    let main = cx.entity().downgrade();
+    let main = cx.entity();
     let gallery = cx.new(|cx| Gallery {
-        main,
+        banners: cx.new(|cx| banners::Panel::new(main.clone(), banner, window, cx)),
+        show_banners: banner.is_some(),
+        main: main.downgrade(),
         selected: Selection::Builtin(Builtin::Tech),
         url: cx.new(|cx| InputState::new(window, cx).placeholder("https://…")),
         show_url: false,
@@ -54,7 +68,7 @@ pub(super) fn open(window: &mut Window, cx: &mut Context<MainView>) {
             .footer(
                 DialogFooter::new().child(
                     DialogClose::new()
-                        .trigger(|button: Button| button.ghost().label(tr("Cerrar", "Close"))),
+                        .trigger(|button: Button| button.debug_selector(|| "close-overlays".into()).ghost().label(tr("Cerrar", "Close"))),
                 ),
             )
     });
@@ -231,6 +245,21 @@ impl Gallery {
 
 impl Render for Gallery {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tabs = h_flex().gap_2().children([
+            (false, "overlay-presets", tr("Galería", "Gallery")),
+            (true, "overlay-banners", tr("Rótulos y banners", "Titles and banners")),
+        ].into_iter().map(|(banners, id, label)| {
+            Button::new(id).debug_selector(move || id.into()).small()
+                .map(|button| if self.show_banners == banners { button.primary() } else { button.ghost() })
+                .label(label)
+                .on_click(cx.listener(move |gallery, _, _, cx| {
+                    gallery.show_banners = banners;
+                    cx.notify();
+                }))
+        }));
+        if self.show_banners {
+            return v_flex().gap_3().child(tabs).child(self.banners.clone());
+        }
         let danger = cx.theme().danger;
         let muted = cx.theme().muted_foreground;
         let Some(main) = self.main.upgrade() else {
@@ -277,7 +306,7 @@ impl Render for Gallery {
             ));
         }
 
-        v_flex().gap_3()
+        v_flex().gap_3().child(tabs)
             .child(
                 h_flex().gap_2()
                     .child(Button::new("import-overlay").debug_selector(|| "import-overlay".into()).outline().small().icon(IconName::FolderOpen)

@@ -3223,10 +3223,13 @@ fn scene_menu(menu: PopupMenu, main: &WeakEntity<MainView>, id: u64, can_paste: 
         )
 }
 
-fn source_menu(menu: PopupMenu, main: &WeakEntity<MainView>, id: u64, can_paste: bool) -> PopupMenu {
+fn source_menu(menu: PopupMenu, main: &WeakEntity<MainView>, id: u64, can_paste: bool, banner: bool) -> PopupMenu {
     menu.item(menu_item(main, tr("Copiar fuente", "Copy source"), move |m, window, cx| m.copy_source(id, window, cx)).action(Box::new(CopyItem)))
         .item(menu_item(main, tr("Pegar", "Paste"), |m, _, cx| m.paste(cx)).action(Box::new(PasteItem)).disabled(!can_paste))
         .separator()
+        .when(banner, |menu| menu.item(menu_item(main, tr("Editar texto…", "Edit text…"), move |_, window, cx| {
+            super::overlays::edit_banner(id, window, cx);
+        })))
         .item(menu_item(main, tr("Propiedades…", "Properties…"), move |m, window, cx| {
             m.focus_source(id, cx);
             dialogs::edit_source(m, id, window, cx);
@@ -3362,6 +3365,7 @@ fn source_icon(kind: &SourceKind) -> Icon {
         SourceKind::Video { .. } => AppIcon::Film.icon(),
         SourceKind::Color { .. } => Icon::new(IconName::Palette),
         SourceKind::Text { .. } => AppIcon::Type.icon(),
+        SourceKind::Banner(_) => AppIcon::Megaphone.icon(),
         SourceKind::Countdown(_) => AppIcon::Timer.icon(),
         SourceKind::Chat(_) => AppIcon::MessageSquare.icon(),
         SourceKind::ChatFeed(_) => AppIcon::MessagesSquare.icon(),
@@ -3491,6 +3495,7 @@ impl Dock {
         let editing = m.editing_canvas();
         let rows = m.config.active_scene().sources.iter().rev().enumerate().map(|(ix, source)| {
             let id = source.id;
+            let banner = matches!(source.kind, SourceKind::Banner(_));
             let selected = m.selected == Some(id);
             let visible = source.layout(editing).visible;
             let dim = if visible { theme.foreground } else { theme.muted_foreground };
@@ -3577,7 +3582,7 @@ impl Dock {
                 )
                 .context_menu({
                     let weak = main.downgrade();
-                    move |menu, _, _| source_menu(menu, &weak, id, can_paste)
+                    move |menu, _, _| source_menu(menu, &weak, id, can_paste, banner)
                 })
         });
         let list = v_flex().size_full().p_1().gap_0p5().overflow_y_scrollbar().children(rows);
