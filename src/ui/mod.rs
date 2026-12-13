@@ -282,6 +282,21 @@ fn apply_theme(cx: &mut App) {
     });
 }
 
+fn banner_palette(cx: &App) -> crate::engine::compositor::BannerPalette {
+    let theme = Theme::global(cx);
+    let rgb = |color: Hsla| {
+        let Rgba { r, g, b, .. } = color.into();
+        let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
+        (channel(r) << 16) | (channel(g) << 8) | channel(b)
+    };
+    crate::engine::compositor::BannerPalette {
+        background: rgb(theme.popover),
+        foreground: rgb(theme.foreground),
+        subtitle: rgb(theme.muted_foreground),
+        accent: rgb(theme.primary),
+    }
+}
+
 fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-q", Quit, None),

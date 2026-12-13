@@ -1684,6 +1684,7 @@ fn chat_panel_visible(main: &Entity<MainView>, cx: &App) -> bool {
 impl Shell {
     pub fn new(config: Config, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (engine, preview_rx) = Engine::new(&config);
+        engine.set_banner_palette(super::banner_palette(cx));
         let main = cx.new(|cx| MainView::new(config, engine.clone(), cx));
         let top = cx.new(|cx| TopBar::new(main.clone(), cx));
         let meters = cx.new(|cx| Meters::new(engine.clone(), cx));
@@ -1709,6 +1710,13 @@ impl Shell {
         let chat_panel = cx.new(|cx| LivePanel::new(main.clone(), chat, twitch, youtube, window, cx));
         let show_chat = chat_panel_visible(&main, cx);
         let _subs = vec![
+            cx.observe_global::<super::Theme>(|this, cx| {
+                let palette = super::banner_palette(cx);
+                this.main.update(cx, |m, cx| {
+                    m.engine.set_banner_palette(palette);
+                    cx.notify();
+                });
+            }),
             cx.observe(&main, |this: &mut Self, main, cx| {
                 let show = chat_panel_visible(&main, cx);
                 if show != this.show_chat {

@@ -7,7 +7,7 @@
 
 use super::audio::{Mixer, SAMPLE_RATE};
 use super::capture::{CaptureKey, FrameSlot, MaskedSlot};
-use super::compositor::{Compositor, MetalResources, SourceFrame, Target};
+use super::compositor::{BannerPalette, Compositor, MetalResources, SourceFrame, Target};
 use super::enhanced::{EnhancedState, Interleaver};
 use super::flv::{self, MediaPacket, StreamInfo};
 use super::gpu::{EncoderStatus, GpuSampler, GpuStats, Renderer};
@@ -309,6 +309,7 @@ struct Inner {
     /// En modo estudio, la escena editable se compone aparte del programa.
     studio_scene: Mutex<Option<Arc<Scene>>>,
     scene_version: AtomicU64,
+    banner_palette: Mutex<BannerPalette>,
     video: Mutex<VideoSettings>,
     /// Tamaño del lienzo vertical (`None`: desactivado).
     vertical: Mutex<Option<(u32, u32)>>,
@@ -552,6 +553,7 @@ impl Engine {
             scene: Mutex::new(Arc::new(config.studio_program.as_ref().unwrap_or_else(|| config.active_scene()).clone())),
             studio_scene: Mutex::new(config.studio_program.as_ref().map(|_| Arc::new(config.active_scene().clone()))),
             scene_version: AtomicU64::new(1),
+            banner_palette: Mutex::default(),
             video: Mutex::new(config.video.clone()),
             vertical: Mutex::new(vertical),
             transition: Mutex::new(config.transition),
@@ -646,6 +648,14 @@ impl Engine {
     pub fn set_twitch_alert(&self, alert: Option<crate::config::TwitchAlert>) {
         *self.inner.twitch_alert.lock() = alert.map(Arc::new);
         self.inner.scene_version.fetch_add(1, Ordering::Release);
+    }
+
+    pub fn set_banner_palette(&self, palette: BannerPalette) {
+        let mut current = self.inner.banner_palette.lock();
+        if *current != palette {
+            *current = palette;
+            self.inner.scene_version.fetch_add(1, Ordering::Release);
+        }
     }
 
     /// Cambia la escena. Si es otra escena (no una edición de la misma), el
@@ -1830,6 +1840,7 @@ impl StudioRender {
             let keep = scene.layout.sources.iter().map(|source| (source.id, source.visible)).collect();
             comp.retain_sources(&keep, inner.chat_highlight.lock().clone());
             comp.set_twitch_alert(inner.twitch_alert.lock().clone());
+            comp.set_banner_palette(*inner.banner_palette.lock());
         }
         let feeds_changed = comp.update_feeds(chat_messages, false);
         let inputs_changed = scene.changed(wall_ms);
@@ -2068,9 +2079,11 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
             }
             let chat = inner.chat_highlight.lock().clone();
             let alert = inner.twitch_alert.lock().clone().filter(|alert| !alert.test || studio_scene.is_none());
+            let palette = *inner.banner_palette.lock();
             for comp in &mut comps {
                 comp.retain_sources(&keep, chat.clone());
                 comp.set_twitch_alert(alert.clone());
+                comp.set_banner_palette(palette);
             }
         }
         let chat_messages = inner.chat_messages.lock().clone();

@@ -28,6 +28,8 @@ Open **Overlays** in the top bar. Choose **Create scene** for a new scene, or **
 
 In **Overlays → Titles and banners**, choose a **Lower third** with an optional subtitle, a centered **Banner**, or a scrolling **Ticker**. Enter your text and click **Add** to save it to the current scene. Use **Show** and **Hide** for both canvases, or the eye in **Sources** for the canvas you are editing. Drag the source in each canvas to set its position independently.
 
+Titles and banners take their background, text and accent colors from the active Flive theme.
+
 In **Studio mode**, close Overlays to check the result in **Preview**, then click **Apply changes** to show it in **Program**.
 
 ## Shortcuts

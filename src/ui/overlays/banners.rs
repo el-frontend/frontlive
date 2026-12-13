@@ -117,7 +117,8 @@ impl Render for Panel {
         let main = main.read(cx);
         let scene = main.config.active_scene();
         let is_studio = main.config.studio_program.is_some();
-        let muted = cx.theme().muted_foreground;
+        let theme = cx.theme().clone();
+        let muted = theme.muted_foreground;
         let mut list = v_flex().gap_1();
         let mut has_banners = false;
         for source in scene.sources.iter().rev() {
@@ -127,9 +128,9 @@ impl Render for Panel {
             let visible = is_visible(source);
             let selected = self.selected == Some(id);
             list = list.child(
-                h_flex().gap_3().px_3().py_2().rounded(cx.theme().radius)
-                    .bg(if selected { palette::row_selected() } else { palette::panel() })
-                    .child(AppIcon::Megaphone.icon().small().text_color(palette::accent()))
+                h_flex().gap_3().px_3().py_2().rounded(theme.radius)
+                    .bg(if selected { theme.primary.opacity(0.14) } else { theme.muted })
+                    .child(AppIcon::Megaphone.icon().small().text_color(theme.primary))
                     .child(v_flex().flex_1().min_w_0().gap_0p5()
                         .child(div().text_sm().font_semibold().truncate().child(banner.text.clone()))
                         .child(div().text_xs().text_color(muted).child(banner.format.label())))
@@ -159,7 +160,7 @@ impl Render for Panel {
                     "Titles you prepare for this scene will appear here.",
                 )))
             })
-            .child(v_flex().gap_3().rounded(cx.theme().radius).border_1().border_color(cx.theme().border).p_3()
+            .child(v_flex().gap_3().rounded(theme.radius).border_1().border_color(theme.border).p_3()
                 .when(self.selected.is_none(), |view| view.child(h_flex().gap_2().children(
                     BannerFormat::ALL.into_iter().map(|format| {
                         Button::new(("banner-format", format as usize)).small()
@@ -177,7 +178,7 @@ impl Render for Panel {
                     .when(self.format == BannerFormat::LowerThird, |view| {
                         view.child(field(tr("Subtítulo (opcional)", "Subtitle (optional)"), "banner-subtitle", &self.subtitle))
                     }))
-                .when(self.error, |view| view.child(div().text_sm().text_color(cx.theme().danger)
+                .when(self.error, |view| view.child(div().text_sm().text_color(theme.danger)
                     .child(tr("Escribe el texto del rótulo.", "Enter the banner text."))))
                 .child(h_flex().justify_end().child(
                     Button::new("save-banner").debug_selector(|| "save-banner".into()).primary().small()

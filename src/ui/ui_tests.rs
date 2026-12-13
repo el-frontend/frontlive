@@ -174,6 +174,59 @@ fn banners_are_prepared_hidden_and_reach_program_only_on_apply(cx: &mut TestAppC
     });
 }
 
+#[gpui_kit::test]
+fn active_theme_recolors_banners_in_preview_and_program(cx: &mut TestAppContext) {
+    use crate::config::Banner;
+    use crate::engine::sys::PixelBuffer;
+    use gpui_kit::{component::Theme, rgb};
+    use std::time::{Duration, Instant};
+
+    let mut config = test_config();
+    config.video.width = 320;
+    config.video.height = 180;
+    let mut source = config.new_source("Rótulo", SourceKind::Banner(Banner {
+        text: "Flive".into(),
+        ..Banner::default()
+    }));
+    source.set_rect((0., 0., 320., 180.));
+    config.active_scene_mut().sources.push(source);
+    config.studio_program = Some(config.active_scene().clone());
+    let (_, shell) = open_shell(cx, config);
+    let main = shell.read_with(cx, |shell, _| shell.main().clone());
+    let engine = main.read_with(cx, |m, _| m.engine.clone());
+    let luma = |frame: PixelBuffer, light: bool| {
+        let pixels = frame.lock_read().unwrap();
+        let plane = pixels.plane(0).unwrap();
+        let (w, h) = (frame.width(), frame.height());
+        let backdrop = plane.row(h / 2, w)[w * 3 / 4];
+        let text_matches = (h / 4..h * 3 / 4).any(|y| {
+            plane.row(y, w)[w / 10..w / 2].iter().any(|&pixel| {
+                if light { pixel < 16 } else { pixel > 235 }
+            })
+        });
+        text_matches && if light { backdrop > 235 } else { backdrop < 16 }
+    };
+    for (background, foreground) in [(0x000000, 0xffffff), (0xffffff, 0x000000)] {
+        cx.update(|cx| Theme::update(cx, |theme| {
+            theme.popover = rgb(background).into();
+            theme.foreground = rgb(foreground).into();
+        }));
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            engine.preview_seen();
+            let frames = [engine.preview_frame(Canvas::Main), engine.studio_frame(Canvas::Main)];
+            if frames.into_iter().all(|frame| {
+                frame.is_some_and(|frame| luma(frame, background != 0))
+            }) {
+                break;
+            }
+            assert!(Instant::now() < deadline, "background: {background:#06x}");
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+    engine.shutdown();
+}
+
 /// Fuerza layout, prepaint y paint de un frame completo (detecta pánicos de render).
 fn frame(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     window.refresh();

@@ -12,6 +12,7 @@ mod chat_feed;
 mod twitch_alerts;
 
 pub(super) use banners::BANNER_ENTRANCE;
+pub use banners::BannerPalette;
 
 use super::sys::{BufferPool, ColorMatrix, PixelBuffer};
 use crate::config::{
@@ -495,6 +496,7 @@ fn evict_hidden(cache: &mut HashMap<u64, Vec<CachedImage>>, budget: u64) {
 #[derive(PartialEq)]
 enum ImageDetail {
     Static,
+    Banner { foreground: u32, subtitle: u32 },
     Countdown { seconds: u64, finished: bool },
     Chat(std::sync::Arc<ChatHighlight>, f32),
     TwitchAlert(std::sync::Arc<TwitchAlert>, f32),
@@ -579,6 +581,7 @@ pub struct Compositor {
     /// Instante del fotograma que se compone: con él avanzan las animaciones del
     /// mensaje, a pasos iguales aunque la composición empiece antes o después.
     clock: std::time::Instant,
+    banner_palette: BannerPalette,
     /// Queda por renderizar al menos el fotograma final reposado (ya dentro o ya fuera).
     chat_settling: bool,
     /// Dónde queda la tarjeta de ese mensaje en el lienzo (x, y, ancho, alto), ya reposada.
@@ -701,6 +704,7 @@ impl Compositor {
             chat_since: None,
             chat_leaving: None,
             clock: std::time::Instant::now(),
+            banner_palette: BannerPalette::default(),
             chat_settling: false,
             chat_rect: None,
             feeds: HashMap::new(),
@@ -783,7 +787,7 @@ impl Compositor {
                 return true;
             }
             // Las cuentas atrás y el chat cambian solos: no merece la pena guardarlos.
-            entries.retain(|e| e.detail == ImageDetail::Static && e.raster.is_some());
+            entries.retain(|e| matches!(e.detail, ImageDetail::Static | ImageDetail::Banner { .. }) && e.raster.is_some());
             entries.iter_mut().for_each(|e| _ = e.hidden_since.get_or_insert(now));
             !entries.is_empty()
         });
@@ -1114,6 +1118,10 @@ impl Compositor {
     /// Pone en hora las animaciones del mensaje del chat: `tick` es el instante del fotograma.
     pub fn set_clock(&mut self, tick: std::time::Instant) {
         self.clock = tick;
+    }
+
+    pub(super) fn set_banner_palette(&mut self, palette: BannerPalette) {
+        self.banner_palette = palette;
     }
 
     /// Por dónde va la entrada del mensaje del chat.

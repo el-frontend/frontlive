@@ -5,14 +5,28 @@ use crate::config::{Banner, BannerFormat};
 use std::time::Duration;
 
 pub(in crate::engine) const BANNER_ENTRANCE: Duration = Duration::from_millis(280);
-const ACCENT: u32 = 0xFC5F01;
-const BACKGROUND: u32 = 0x171311;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BannerPalette {
+    pub background: u32,
+    pub foreground: u32,
+    pub subtitle: u32,
+    pub accent: u32,
+}
+
+impl Default for BannerPalette {
+    fn default() -> Self {
+        Self { background: 0x181B21, foreground: 0xE6E8EE, subtitle: 0x8B93A7, accent: 0xFC5F01 }
+    }
+}
 
 impl Compositor {
     pub(super) fn compose_banner(&mut self, source: &Source, banner: &Banner, elapsed: Duration, layers: &mut Vec<Layer>) {
         self.note_size(source.id, (source.w, source.h));
-        let Some(text) = self.cached(source, ImageDetail::Static, |this| {
-            this.rasterize_card_pooled(&caption(banner)?)
+        let palette = self.banner_palette;
+        let detail = ImageDetail::Banner { foreground: palette.foreground, subtitle: palette.subtitle };
+        let Some(text) = self.cached(source, detail, |this| {
+            this.rasterize_card_pooled(&caption(banner, palette)?)
         }) else { return };
         let t = (elapsed.as_secs_f32() / BANNER_ENTRANCE.as_secs_f32()).min(1.);
         let progress = 1. - (1. - t).powi(3);
@@ -20,12 +34,12 @@ impl Compositor {
         let (w, h) = (source.w, source.h);
         let (x, y) = (source.x, source.y + (1. - progress) * h * 0.42);
         let radius = (h * 0.14).min(w * 0.5);
-        layers.push(solid((x, y, w, h), BACKGROUND, opacity * 0.96, radius));
+        layers.push(solid((x, y, w, h), palette.background, opacity * 0.96, radius));
         let stripe = (h * 0.075).min(w * 0.18);
         let pad = (h * 0.24).min(w * 0.22);
         let left = x + pad;
         let inner = w - pad * 2.;
-        layers.push(solid((x, y + h * 0.20, stripe, h * 0.60), ACCENT, opacity, stripe / 2.));
+        layers.push(solid((x, y + h * 0.20, stripe, h * 0.60), palette.accent, opacity, stripe / 2.));
 
         let (tw, th) = (text.buffer.width() as f32, text.buffer.height() as f32);
         let fit = |scale: f32| (tw * scale, th * scale);
@@ -57,15 +71,15 @@ impl Compositor {
     }
 }
 
-fn caption(banner: &Banner) -> Option<Card> {
+fn caption(banner: &Banner, palette: BannerPalette) -> Option<Card> {
     let bold = LineFont::system(48., true, None)?;
-    let title = line_block(&banner.text, &bold, 0xFFFFFF)?;
+    let title = line_block(&banner.text, &bold, palette.foreground)?;
     let (tw, th) = (title.extent.size.width.ceil(), title.extent.size.height.ceil());
     if banner.format != BannerFormat::LowerThird || banner.subtitle.is_empty() {
         return Some(Card::text(title));
     }
     let regular = LineFont::system(30., false, None)?;
-    let subtitle = line_block(&banner.subtitle, &regular, 0xE7D4C6)?;
+    let subtitle = line_block(&banner.subtitle, &regular, palette.subtitle)?;
     let (sw, sh) = (subtitle.extent.size.width.ceil(), subtitle.extent.size.height.ceil());
     Some(Card {
         size: (tw.max(sw), th + sh + 4.),
