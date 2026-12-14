@@ -13,7 +13,7 @@ use super::flv::{self, MediaPacket, StreamInfo};
 use super::gpu::{EncoderStatus, GpuSampler, GpuStats, Renderer};
 use super::media::VideoControl;
 use super::output::{BroadcastOptions, Broadcaster, DestState, Headers, OutputWorkers, QueueSample};
-use super::recorder::Recorder;
+use super::recorder::{Recorder, RecordingMarkers};
 use super::segment::Segmenter;
 use super::sys::PixelBuffer;
 use super::video_encoder::{FrameTick, KeyframeNeed, KeyframeRequester, VideoEncoder, VideoEncoderConfig};
@@ -352,7 +352,7 @@ struct Inner {
     output_workers: OutputWorkers,
     stream_started: Mutex<Option<Instant>>,
     record_started: Mutex<Option<Instant>>,
-    last_record_path: Mutex<Option<PathBuf>>,
+    last_record_markers: Mutex<Option<Arc<RecordingMarkers>>>,
     last_record_error: Mutex<Arc<Mutex<Option<String>>>>,
     render_fps_x100: AtomicU32,
     frames_lagged: AtomicU64,
@@ -581,7 +581,7 @@ impl Engine {
             output_workers: OutputWorkers::default(),
             stream_started: Mutex::new(None),
             record_started: Mutex::new(None),
-            last_record_path: Mutex::new(None),
+            last_record_markers: Mutex::new(None),
             last_record_error: Default::default(),
             render_fps_x100: AtomicU32::new(0),
             frames_lagged: AtomicU64::new(0),
@@ -1358,8 +1358,8 @@ impl Engine {
         if !self.inner.running.load(Ordering::Relaxed) {
             bail!(tr("Flive se está cerrando", "Flive is closing"));
         }
-        if let Some(path) = self.inner.last_record_path.lock().clone().filter(|_| self.is_recording()) {
-            return Ok(path);
+        if self.is_recording() && let Some(markers) = self.recording_markers() {
+            return Ok(markers.video().to_owned());
         }
         let (hub, info, requester) = self.ensure_recording_pipeline(config)?;
         let headers = hub.headers.lock().clone();
@@ -1370,11 +1370,12 @@ impl Engine {
             Ok(recorder) => {
                 let path = recorder.path.clone();
                 *self.inner.last_record_error.lock() = recorder.error.clone();
+                let markers = recorder.markers.clone();
                 *hub.recorder.write() = Some(recorder);
                 hub.sync_headers();
                 requester(None, KeyframeNeed::Now);
+                *self.inner.last_record_markers.lock() = Some(markers);
                 *self.inner.record_started.lock() = Some(Instant::now());
-                *self.inner.last_record_path.lock() = Some(path.clone());
                 self.inner.sync_captures();
                 Ok(path)
             }
@@ -1383,6 +1384,27 @@ impl Engine {
                 Err(e)
             }
         }
+    }
+
+    pub fn recording_markers(&self) -> Option<Arc<RecordingMarkers>> {
+        self.inner.last_record_markers.lock().clone()
+    }
+
+    pub fn mark_recording(&self) -> Result<Option<u64>> {
+        let (markers, position) = {
+            let started = self.inner.record_started.lock();
+            if started.is_none() {
+                return Ok(None);
+            }
+            if let Some(error) = self.inner.last_record_error.lock().lock().as_ref() {
+                bail!("{error}");
+            }
+            let Some(markers) = self.recording_markers() else { return Ok(None) };
+            let position = markers.position();
+            (markers, position)
+        };
+        markers.add(position)?;
+        Ok(Some(position))
     }
 
     pub fn stop_record(&self) -> Option<PathBuf> {

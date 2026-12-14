@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod markers;
+pub use markers::RecordingMarkers;
+
 /// Huecos reservados para cabeceras y audio cuando el disco va lento: el vídeo
 /// que no es keyframe se descarta antes de llenar del todo el canal.
 const RECORD_QUEUE_CAPACITY: usize = 4096;
@@ -42,6 +45,7 @@ pub struct Recorder {
     pub path: PathBuf,
     pub bytes: Arc<AtomicU64>,
     pub error: Arc<Mutex<Option<String>>>,
+    pub markers: Arc<RecordingMarkers>,
     pub dropped: AtomicU64,
     delivery: Arc<Mutex<RecorderDelivery>>,
 }
@@ -58,6 +62,7 @@ impl Recorder {
         let dir_path = Path::new(dir);
         check_free_space(dir_path)?;
         let path = unique_path(dir_path, "mp4");
+        let markers = Arc::new(RecordingMarkers::new(path.clone()));
         let file = File::create(&path).with_context(|| trf!("No se pudo crear {}", "Could not create {}", path.display()))?;
         let writer = BufWriter::with_capacity(1 << 20, file);
         let mut container = Mp4Writer::new(writer, &info)?;
@@ -66,6 +71,7 @@ impl Recorder {
         let error = Arc::new(Mutex::new(None));
         let delivery = Arc::new(Mutex::new(RecorderDelivery::default()));
         let (bytes2, error2, delivery2) = (bytes.clone(), error.clone(), delivery.clone());
+        let timeline = markers.clone();
         let space_dir = PathBuf::from(dir);
         let worker = std::thread::Builder::new()
             .name("midulive-record".into())
@@ -79,6 +85,9 @@ impl Recorder {
                     }
                     while let Ok(pkt) = rx.recv() {
                         state.feed(&pkt, &mut container)?;
+                        if pkt.kind == PacketKind::Video && !pkt.header {
+                            timeline.presented(container.index.video_position_ms);
+                        }
                         bytes2.store(container.bytes_written(), Ordering::Relaxed);
                         let now = std::time::Instant::now();
                         if rx.len() <= RECORD_QUEUE_CAPACITY / 4 {
@@ -122,7 +131,7 @@ impl Recorder {
             })
             .context(tr("No se pudo iniciar el hilo de grabación", "Could not start the recording thread"))?;
         workers.track(worker);
-        Ok(Self { tx, path, bytes, error, dropped: AtomicU64::new(0), delivery })
+        Ok(Self { tx, path, bytes, error, markers, dropped: AtomicU64::new(0), delivery })
     }
 
     pub fn push(&self, pkt: &MediaPacket) {
@@ -195,7 +204,7 @@ fn unique_path(dir: &Path, ext: &str) -> PathBuf {
     let stamp = local_timestamp();
     let mut path = dir.join(format!("Flive {stamp}.{ext}"));
     let mut n = 2;
-    while path.exists() {
+    while path.exists() || markers::sidecar(&path).exists() {
         path = dir.join(format!("Flive {stamp} ({n}).{ext}"));
         n += 1;
     }
@@ -372,6 +381,7 @@ struct MovieIndex {
     audio: TrackIndex,
     video_previous: Option<u32>,
     video_duration: u64,
+    video_position_ms: u64,
     cts: Runs,
     has_cts: bool,
     keyframes: Table,
@@ -414,6 +424,7 @@ impl<W: Write + Seek> Mp4Writer<W> {
                 audio: TrackIndex::default(),
                 video_previous: None,
                 video_duration: 0,
+                video_position_ms: 0,
                 cts: Runs::default(),
                 has_cts: false,
                 keyframes: Table::default(),
@@ -772,12 +783,12 @@ impl MovieIndex {
             let cts_ms = if at >= 3 {
                 let b0 = pkt.data[at - 3];
                 let sign = if b0 & 0x80 != 0 { 0xFF } else { 0x00 };
-                i32::from_be_bytes([sign, b0, pkt.data[at - 2], pkt.data[at - 1]]) as u32
+                i32::from_be_bytes([sign, b0, pkt.data[at - 2], pkt.data[at - 1]])
             } else {
                 0
             };
             index.has_cts |= cts_ms != 0;
-            index.cts.push(cts_ms)?;
+            index.cts.push(cts_ms as u32)?;
             if let Some(previous) = index.video_previous.replace(ts_ms) {
                 let duration = ts_ms.saturating_sub(previous).max(1);
                 index.video.timing.push(duration)?;
@@ -788,6 +799,7 @@ impl MovieIndex {
                 index.keyframes.append(&index.video.count.to_be_bytes())?;
                 index.keyframe_count += 1;
             }
+            index.video_position_ms = index.video_duration.saturating_add_signed(i64::from(cts_ms));
         } else {
             let wire_dts = u64::from(ts_ms) * u64::from(AUDIO_TIMESCALE) / 1000;
             if index.audio_first.is_some() {
@@ -1160,6 +1172,7 @@ mod tests {
         let (tx, rx) = bounded(1);
         let recorder = Recorder {
             tx, path: PathBuf::new(), bytes: Arc::default(), error: Arc::default(),
+            markers: Arc::new(RecordingMarkers::new(PathBuf::new())),
             dropped: AtomicU64::new(0), delivery: Arc::default(),
         };
         let frame = |key: bool, ts: u32| flv::video_frame(&[1; 10], key, ts, 0, false);
@@ -1178,6 +1191,21 @@ mod tests {
         recorder.push(&frame(false, 132));
         assert_eq!(rx.try_recv().unwrap().ts_ms, 132);
         assert_eq!(recorder.dropped.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn marker_position_follows_mp4_presentation_time_after_rebase() {
+        let info = StreamInfo { width: 320, height: 180, fps: 30, video_kbps: 1000, audio_kbps: 128, hevc: false };
+        let mut mp4 = Mp4Writer::new(std::io::Cursor::new(Vec::new()), &info).unwrap();
+        let mut rebase = Rebase::default();
+        let nal = [0, 0, 0, 2, 0x65, 0x88];
+        rebase.feed(&flv::video_frame(&nal, false, 9000, 0, false), &mut mp4).unwrap();
+        assert_eq!(mp4.index.video.count, 0);
+        rebase.feed(&flv::video_frame(&nal, true, 9080, 0, false), &mut mp4).unwrap();
+        assert_eq!(mp4.index.video_position_ms, 0);
+        rebase.feed(&flv::video_frame(&nal, false, 9113, 15, false), &mut mp4).unwrap();
+        rebase.feed(&flv::audio_frame(&[1, 2, 3], 9300), &mut mp4).unwrap();
+        assert_eq!(mp4.index.video_position_ms, 48);
     }
 
     #[test]

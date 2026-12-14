@@ -227,6 +227,58 @@ fn active_theme_recolors_banners_in_preview_and_program(cx: &mut TestAppContext)
     engine.shutdown();
 }
 
+#[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
+fn recording_marker_controls_save_notes_beside_the_video(cx: &mut TestAppContext) {
+    use crate::engine::recorder::RecordingMarkers;
+    use gpui_kit::{Modifiers, VisualTestContext, px, size};
+
+    let directory = tempfile::tempdir().unwrap();
+    let mut config = test_config();
+    config.video.width = 320;
+    config.video.height = 180;
+    config.output.record_dir = directory.path().to_str().unwrap().to_owned();
+    let (handle, shell) = open_shell(cx, config);
+    let main = shell.read_with(cx, |s, _| s.main().clone());
+    cx.update(super::bind_keys);
+    cx.simulate_window_resize(handle, size(px(1320.), px(860.)));
+    let mut cx = VisualTestContext::from_window(handle, cx);
+    let click = |cx: &mut VisualTestContext, id: &'static str| {
+        for _ in 0..3 {
+            cx.update(|window, cx| frame(window, cx));
+        }
+        let point = cx.debug_bounds(id).expect(id).center();
+        cx.simulate_click(point, Modifiers::default());
+    };
+    click(&mut cx, "toggle-record");
+    let engine = main.read_with(&cx, |m, _| m.engine.clone());
+    let book = engine.recording_markers().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+    while book.position() == 0 {
+        assert!(std::time::Instant::now() < deadline, "el grabador avanzó en la línea de tiempo");
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    click(&mut cx, "mark-moment");
+    cx.simulate_keystrokes("cmd-shift-m");
+    let marks = book.entries();
+    assert_eq!(marks.len(), 2);
+    assert!(marks[0].position_ms > 0 && marks[1].position_ms >= marks[0].position_ms);
+    click(&mut cx, "toggle-record");
+    assert!(engine.mark_recording().unwrap().is_none());
+
+    click(&mut cx, "recording-markers");
+    click(&mut cx, "marker-note-0");
+    click(&mut cx, "recording-marker-note");
+    cx.simulate_input("Empieza la demo");
+    click(&mut cx, "save-marker-note");
+    engine.wait_for_outputs();
+    let loaded = RecordingMarkers::open(book.video().to_owned()).unwrap().entries();
+    assert_eq!(loaded, book.entries());
+    assert_eq!(loaded[0].note, "Empieza la demo");
+    assert!(loaded[1].note.is_empty());
+    engine.shutdown();
+}
+
 /// Fuerza layout, prepaint y paint de un frame completo (detecta pánicos de render).
 fn frame(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     window.refresh();

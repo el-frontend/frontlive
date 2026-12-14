@@ -32,12 +32,17 @@ Titles and banners take their background, text and accent colors from the active
 
 In **Studio mode**, close Overlays to check the result in **Preview**, then click **Apply changes** to show it in **Program**.
 
+## Recording markers
+
+While recording, click **Mark moment** in **Controls** or press `⇧⌘M`. Flive marks the time of the latest video frame in the recording. Open **Markers** in the Controls header to review the timestamps and add optional notes, during or after the recording. Use **Open recording…** in that dialog to load a previous MP4. Keep its `.markers.json` file beside it.
+
 ## Shortcuts
 
 | Keys | Action |
 | --- | --- |
 | `⇧⌘S` | Start / stop streaming |
 | `⇧⌘R` | Start / stop recording |
+| `⇧⌘M` | Mark a moment in the recording |
 | `⌘1` … `⌘9` | Switch scene |
 | `⌘,` | Settings |
 | `⌘Z` / `⇧⌘Z` | Undo / redo |

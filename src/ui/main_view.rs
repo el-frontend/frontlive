@@ -7,6 +7,7 @@ use super::clipboard::{self, Clip};
 use super::dialogs;
 use super::history::{self, History};
 use super::palette;
+use super::recording_markers;
 use super::settings;
 use super::chat::Chat;
 use super::live_panel::LivePanel;
@@ -15,7 +16,7 @@ use super::twitch::Twitch;
 use super::youtube::YouTube;
 use super::{CopyItem, PasteItem, Redo, Undo};
 use super::{
-    AppIcon, DeleteSelected, NudgeDown, NudgeLeft, NudgeRight, NudgeUp, OpenSettings, ShowAbout, ToggleRecord,
+    AppIcon, DeleteSelected, MarkRecording, NudgeDown, NudgeLeft, NudgeRight, NudgeUp, OpenSettings, ShowAbout, ShowRecordingMarkers, ToggleRecord,
     ToggleStream, ToggleChatPanel, ChatZoomIn, ChatZoomOut, format_bytes, format_clock, steady,
 };
 use super::{Scene1, Scene2, Scene3, Scene4, Scene5, Scene6, Scene7, Scene8, Scene9};
@@ -1616,6 +1617,21 @@ impl MainView {
         cx.notify();
     }
 
+    fn mark_recording(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let notification = match self.engine.mark_recording() {
+            Ok(Some(position)) => Notification::success(recording_markers::format_position(position))
+                .title(tr("Momento marcado", "Moment marked")),
+            Ok(None) => Notification::info(tr(
+                "Inicia una grabación para marcar un momento.",
+                "Start a recording to mark a moment.",
+            )),
+            Err(error) => Notification::error(format!("{error:#}"))
+                .title(tr("No se pudo guardar el marcador", "Couldn't save the marker")),
+        };
+        window.push_notification(notification, cx);
+        cx.notify();
+    }
+
     /// Simula un arrastre completo en el preview (coordenadas de lienzo).
     #[cfg(test)]
     pub fn test_drag(&mut self, from: (f32, f32), to: (f32, f32), free: bool, cx: &mut Context<Self>) {
@@ -1969,6 +1985,8 @@ impl Render for Shell {
             .on_action(on(main, |_, _: &ShowAbout, window, cx| super::about::open(window, cx)))
             .on_action(on(main, |m, _: &ToggleStream, window, cx| m.toggle_stream(window, cx)))
             .on_action(on(main, |m, _: &ToggleRecord, window, cx| m.toggle_record(window, cx)))
+            .on_action(on(main, |m, _: &MarkRecording, window, cx| m.mark_recording(window, cx)))
+            .on_action(on(main, |m, _: &ShowRecordingMarkers, window, cx| recording_markers::open(&m.engine, window, cx)))
             .on_action(on(main, |m, _: &DeleteSelected, _, cx| m.delete_selected(cx)))
             .on_action(on(main, |m, _: &Undo, _, cx| m.undo(cx)))
             .on_action(on(main, |m, _: &Redo, _, cx| m.redo(cx)))
@@ -4007,6 +4025,7 @@ impl Dock {
         );
         // Parar una grabación no necesita confirmación: se detiene al hacer clic.
         let record = Button::new("toggle-record")
+            .debug_selector(|| "toggle-record".into())
             .w_full()
             .icon(if recording { Icon::new(IconName::Square) } else { AppIcon::Record.icon() })
             .label(if recording { tr("Detener grabación", "Stop recording") } else { tr("Iniciar grabación", "Start recording") })
@@ -4097,6 +4116,13 @@ impl Dock {
                 body.child(div().w_full().debug_selector(|| "resync-stream".into()).child(resync))
             })
             .child(record)
+            .when(recording, |body| body.child(
+                Button::new("mark-moment").debug_selector(|| "mark-moment".into())
+                    .small().outline().w_full().icon(lucide("bookmark"))
+                    .label(tr("Marcar momento", "Mark moment")).tooltip("⇧⌘M")
+                    .disabled(m.stats.record_error.is_some())
+                    .on_click(on(main, |m, _: &ClickEvent, window, cx| m.mark_recording(window, cx))),
+            ))
             .child(div().w_full().debug_selector(|| "transition".into()).child(transition_menu))
             .child(div().flex_1())
             .child(div().w_full().text_center().text_xs().text_color(theme.muted_foreground).child(summary))
@@ -4111,7 +4137,10 @@ impl Dock {
             )
             // Si la columna es demasiado estrecha y el texto ocupa más líneas, se desplaza en vez de recortarse.
             .overflow_y_scrollbar();
-        panel("Controles", "Controls", div(), body, cx)
+        let markers = Button::new("recording-markers").debug_selector(|| "recording-markers".into())
+            .ghost().small().icon(lucide("list")).label(tr("Marcadores", "Markers"))
+            .on_click(on(main, |m, _: &ClickEvent, window, cx| recording_markers::open(&m.engine, window, cx)));
+        panel("Controles", "Controls", div().child(markers), body, cx)
     }
 
 }

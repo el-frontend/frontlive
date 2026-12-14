@@ -10,6 +10,7 @@ mod main_view;
 mod measured;
 mod meters;
 mod overlays;
+mod recording_markers;
 mod settings;
 mod chat;
 mod live_panel;
@@ -30,6 +31,7 @@ actions!(
     midulive,
     [
         Quit, ShowAbout, OpenSettings, ToggleStream, ToggleRecord, DeleteSelected, NudgeLeft, NudgeRight, NudgeUp, NudgeDown,
+        MarkRecording, ShowRecordingMarkers,
         Scene1, Scene2, Scene3, Scene4, Scene5, Scene6, Scene7, Scene8, Scene9, Undo, Redo, CopyItem, PasteItem,
         ToggleChatPanel, ChatZoomIn, ChatZoomOut
     ]
@@ -303,6 +305,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-shift-s", ToggleStream, None),
         KeyBinding::new("cmd-shift-r", ToggleRecord, None),
+        KeyBinding::new("cmd-shift-m", MarkRecording, None),
         KeyBinding::new("cmd-1", Scene1, None),
         KeyBinding::new("cmd-2", Scene2, None),
         KeyBinding::new("cmd-3", Scene3, None),
@@ -352,6 +355,8 @@ pub fn set_menus(cx: &mut App) {
         Menu::new(tr("Emisión", "Stream")).items([
             MenuItem::action(tr("Iniciar / detener transmisión", "Start / Stop Streaming"), ToggleStream),
             MenuItem::action(tr("Iniciar / detener grabación", "Start / Stop Recording"), ToggleRecord),
+            MenuItem::action(tr("Marcar momento", "Mark Moment"), MarkRecording),
+            MenuItem::action(tr("Marcadores de grabación…", "Recording Markers…"), ShowRecordingMarkers),
             MenuItem::separator(),
             MenuItem::action(tr("Mostrar / ocultar panel de chat", "Show / Hide Chat Panel"), ToggleChatPanel),
         ]),
