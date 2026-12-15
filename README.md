@@ -20,7 +20,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="Flive with a horizontal and a vertical canvas">
+  <a href="docs/demos/flive-demo-en.mp4">
+    <img src="docs/screenshot.png" alt="Watch the Flive demo with a horizontal and a vertical canvas">
+  </a><br>
+  <a href="docs/demos/flive-demo-en.mp4"><b>Watch the demo in English (1:37)</b></a>
 </p>
 
 ## Features
