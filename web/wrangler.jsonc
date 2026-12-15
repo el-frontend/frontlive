@@ -6,7 +6,8 @@
   "compatibility_date": "2026-06-24",
   "workers_dev": true,
   "routes": [
-    { "pattern": "flive.elfrontend.com", "custom_domain": true }
+    { "pattern": "flive.elfrontend.com", "custom_domain": true },
+    { "pattern": "flive.elfrontend.com/*", "zone_name": "elfrontend.com" }
   ],
   "assets": {
     "directory": ".",
