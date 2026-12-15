@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Flive — Your live studio for Mac</title>
+  <title>Flive — One stream. Two formats.</title>
   <meta name="author" content="Carlos Chao (ElFrontend)">
   <meta name="description" content="Flive is the open-source streaming studio for Apple Silicon. Try Studio mode, multistream and dual recording in the browser.">
   <meta name="theme-color" content="#141211">
@@ -15,8 +15,10 @@
   <link rel="canonical" href="https://flive.elfrontend.com/">
   <link rel="icon" href="img/favicon.png">
   <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="img/hero-formats.webp" as="image" fetchpriority="high">
   <link rel="stylesheet" href="styles.css">
   <script src="main.js" defer></script>
+  <script src="hero-preview.js" defer></script>
   <script src="studio.js" defer></script>
 </head>
 <body id="top">
@@ -71,10 +73,10 @@
             <span><span data-i18n="byline">Created by</span> <strong>Carlos Chao</strong> · ElFrontend</span>
           </a>
           <h1 id="hero-title">
-            <span data-i18n="heroLineOne">Your live studio.</span>
-            <span data-i18n="heroLineTwo">On your Mac.</span>
+            <span data-i18n="heroLineOne">One stream.</span>
+            <span data-i18n="heroLineTwo">Two formats.</span>
           </h1>
-          <p class="hero-lead" data-i18n="heroLead">Set up your show, go live on multiple platforms and record in horizontal and vertical from the same workspace.</p>
+          <p class="hero-lead" data-i18n="heroLead">Stream and record in horizontal and vertical at the same time from a native Mac studio.</p>
           <div class="actions">
             <a class="button button-primary" href="#get-flive" data-i18n="getMac">Get Flive for Mac</a>
             <a class="button button-outline" href="#demo"><span class="play-icon" aria-hidden="true"></span><span data-i18n="watchDemo">Watch the demo</span></a>
@@ -82,86 +84,29 @@
           <p class="requirements" data-i18n="requirements">macOS 14+ on Apple Silicon · Free and open source</p>
         </div>
 
-        <section class="demo-console" id="try" aria-labelledby="console-title" data-studio>
-          <header class="console-bar">
-            <div>
-              <span class="window-lights" aria-hidden="true"></span>
-              <h2 id="console-title" data-i18n="navTry">Try the studio</h2>
-            </div>
-            <span class="demo-badge" data-i18n="simulation">Simulation</span>
-          </header>
-          <noscript><p class="console-noscript"><a href="#demo">Watch the Flive demo video</a></p></noscript>
-          <div class="console-content">
-            <div class="console-options">
-              <label class="scene-select"><span data-i18n="sceneLabel">Scene</span>
-                <select data-scene disabled>
-                  <option value="starting" data-i18n="sceneStarting">Starting soon</option>
-                  <option value="studio" data-i18n="sceneStudio">In the studio</option>
-                  <option value="break" data-i18n="sceneBreak">Taking a break</option>
-                </select>
-              </label>
-              <fieldset class="format-switch" data-format disabled>
-                <legend class="visually-hidden" data-i18n="formatLabel">Preview format</legend>
-                <label><input type="radio" name="preview-format" value="wide" checked><span>16:9</span></label>
-                <label><input type="radio" name="preview-format" value="tall"><span>9:16</span></label>
-              </fieldset>
-            </div>
-            <div class="console-monitors" data-monitors data-format="wide">
-              <figure class="live-monitor monitor-preview">
-                <figcaption><span data-i18n="previewLabel">Preview</span><span data-preview-name data-i18n="sceneStarting">Starting soon</span></figcaption>
-                <div class="monitor-frame" data-preview data-scene="starting">
-                  <img src="img/demo-horizontal.webp" width="1040" height="585" alt="" fetchpriority="high">
-                  <strong class="scene-title" aria-hidden="true" data-scene-title></strong>
-                  <span class="sim-lower-third" hidden>ElFrontend</span>
-                </div>
-              </figure>
-              <figure class="live-monitor monitor-program">
-                <figcaption><span data-i18n="programLabel">Program</span><span data-program-name data-i18n="sceneStudio">In the studio</span></figcaption>
-                <div class="monitor-frame" data-program data-scene="studio">
-                  <img src="img/demo-horizontal.webp" width="1040" height="585" alt="">
-                  <strong class="scene-title" aria-hidden="true" data-scene-title>Flive</strong>
-                  <span class="sim-lower-third" hidden>ElFrontend</span>
-                </div>
-              </figure>
-            </div>
-            <div class="console-controls">
-              <div class="console-toggles">
-                <label class="check"><input type="checkbox" data-overlay disabled><span data-i18n="overlayToggle">Show title</span></label>
-                <label class="check" data-follow-option hidden><input type="checkbox" data-follow disabled><span data-i18n="followToggle">Follow cursor</span></label>
-              </div>
-              <button type="button" class="console-button take-button" data-take disabled><span data-i18n="takeScene">Apply to Program</span><span aria-hidden="true">→</span></button>
-            </div>
-            <label class="title-editor" data-title-editor hidden>
-              <span data-i18n="titleText">Title text</span>
-              <input type="text" data-title value="ElFrontend" maxlength="42">
-            </label>
-            <div class="console-tools">
-              <details class="console-tool">
-                <summary><span class="tool-icon tool-stream" aria-hidden="true"></span><span data-i18n="destinations">Destinations</span><span class="tool-summary" data-live-state data-i18n="offline">Offline</span></summary>
-                <div class="tool-content">
-                  <div class="destination-options" data-destination-options>
-                    <label class="check"><input type="checkbox" checked value="YouTube" disabled><span>YouTube</span></label>
-                    <label class="check"><input type="checkbox" value="Twitch" disabled><span>Twitch</span></label>
-                    <label class="check"><input type="checkbox" value="Kick" disabled><span>Kick</span></label>
-                  </div>
-                  <button class="console-button" type="button" data-stream disabled data-i18n="simulateLive">Simulate going live</button>
-                </div>
-              </details>
-              <details class="console-tool">
-                <summary><span class="tool-icon tool-record" aria-hidden="true"></span><span data-i18n="tabRecording">Record</span><span class="tool-summary" data-record-state>00:00</span></summary>
-                <div class="tool-content">
-                  <label class="check"><input type="checkbox" data-dual disabled><span data-i18n="dualToggle">Include vertical MP4</span></label>
-                  <div class="record-actions">
-                    <button type="button" class="console-button" data-record disabled data-i18n="startRecording">Record</button>
-                    <button type="button" class="console-button" data-mark disabled data-i18n="markMoment">Mark moment</button>
-                  </div>
-                  <ul class="marker-list" data-markers hidden></ul>
-                </div>
-              </details>
-            </div>
-            <p class="visually-hidden" role="status" data-studio-status></p>
+        <figure class="hero-film" data-hero-preview>
+          <div class="hero-film-bar" aria-hidden="true">
+            <span class="hero-film-app"><img src="img/icon.png" width="22" height="22" alt="">Flive</span>
+            <div class="hero-film-formats"><span>16:9</span><span>9:16</span></div>
           </div>
-        </section>
+          <video id="hero-video" class="hero-video" data-src="video/flive-hero.mp4"
+                 poster="img/hero-formats.webp" width="1280" height="720"
+                 aria-describedby="hero-video-description" muted playsinline loop preload="none"></video>
+          <figcaption class="hero-film-caption">
+            <p class="hero-film-progress">
+              <span class="hero-film-dot" aria-hidden="true"></span>
+              <span data-preview-beat="0" data-i18n="heroDualCanvas">Horizontal and vertical at once</span>
+              <span data-preview-beat="3.42" data-i18n="heroTakeScene" hidden>From Preview to Program</span>
+              <span data-preview-beat="6.96" data-i18n="heroFollowCursor" hidden>Cursor tracking in portrait</span>
+            </p>
+            <p class="visually-hidden" id="hero-video-description" data-i18n="heroVideoDescription">Silent preview of Flive. A live scene appears in horizontal and vertical. A scene moves from Preview to Program. An illustration shows the portrait crop following the cursor while the horizontal frame stays fixed.</p>
+            <button type="button" class="hero-film-toggle" aria-controls="hero-video" data-preview-toggle hidden>
+              <span class="hero-toggle-play" data-preview-play><span class="play-icon" aria-hidden="true"></span><span data-i18n="heroPlayPreview">Play preview</span></span>
+              <span class="hero-toggle-pause" data-preview-pause hidden><span class="pause-icon" aria-hidden="true"></span><span data-i18n="heroPausePreview">Pause preview</span></span>
+            </button>
+          </figcaption>
+        </figure>
+
       </section>
 
       <section class="platforms shell" aria-labelledby="platforms-title">
@@ -226,6 +171,96 @@
             <span class="film-caption"><strong data-i18n="watchDemo">Watch the demo</strong><span data-i18n="demoMeta">English · 1:37 · Captions</span></span>
           </a>
         </figure>
+      </div>
+    </section>
+
+    <section class="practice-band" id="try" aria-labelledby="practice-title">
+      <div class="shell practice-layout">
+        <div class="section-heading practice-copy">
+          <span class="section-label" data-i18n="practiceLabel">Interactive demo</span>
+          <h2 id="practice-title" data-i18n="practiceTitle">Rehearse your next live show</h2>
+          <p data-i18n="practiceCopy">Pick a scene, apply it to Program and try the portrait layout. Then simulate going live or recording and mark a moment for the edit.</p>
+        </div>
+        <section class="demo-console" aria-labelledby="console-title" data-studio>
+          <header class="console-bar">
+            <div>
+              <span class="window-lights" aria-hidden="true"></span>
+              <h2 id="console-title" data-i18n="navTry">Try the studio</h2>
+            </div>
+            <span class="demo-badge" data-i18n="simulation">Simulation</span>
+          </header>
+          <noscript><p class="console-noscript"><a href="#demo">Watch the Flive demo video</a></p></noscript>
+          <div class="console-content">
+            <div class="console-options">
+              <label class="scene-select"><span data-i18n="sceneLabel">Scene</span>
+                <select data-scene disabled>
+                  <option value="starting" data-i18n="sceneStarting">Starting soon</option>
+                  <option value="studio" data-i18n="sceneStudio">In the studio</option>
+                  <option value="break" data-i18n="sceneBreak">Taking a break</option>
+                </select>
+              </label>
+              <fieldset class="format-switch" data-format disabled>
+                <legend class="visually-hidden" data-i18n="formatLabel">Preview format</legend>
+                <label><input type="radio" name="preview-format" value="wide" checked><span>16:9</span></label>
+                <label><input type="radio" name="preview-format" value="tall"><span>9:16</span></label>
+              </fieldset>
+            </div>
+            <div class="console-monitors" data-monitors data-format="wide">
+              <figure class="live-monitor monitor-preview">
+                <figcaption><span data-i18n="previewLabel">Preview</span><span data-preview-name data-i18n="sceneStarting">Starting soon</span></figcaption>
+                <div class="monitor-frame" data-preview data-scene="starting">
+                  <img src="img/demo-horizontal.webp" width="1040" height="585" alt="" loading="lazy">
+                  <strong class="scene-title" aria-hidden="true" data-scene-title></strong>
+                  <span class="sim-lower-third" hidden>ElFrontend</span>
+                </div>
+              </figure>
+              <figure class="live-monitor monitor-program">
+                <figcaption><span data-i18n="programLabel">Program</span><span data-program-name data-i18n="sceneStudio">In the studio</span></figcaption>
+                <div class="monitor-frame" data-program data-scene="studio">
+                  <img src="img/demo-horizontal.webp" width="1040" height="585" alt="">
+                  <strong class="scene-title" aria-hidden="true" data-scene-title>Flive</strong>
+                  <span class="sim-lower-third" hidden>ElFrontend</span>
+                </div>
+              </figure>
+            </div>
+            <div class="console-controls">
+              <div class="console-toggles">
+                <label class="check"><input type="checkbox" data-overlay disabled><span data-i18n="overlayToggle">Show title</span></label>
+                <label class="check" data-follow-option hidden><input type="checkbox" data-follow disabled><span data-i18n="followToggle">Follow cursor</span></label>
+              </div>
+              <button type="button" class="console-button take-button" data-take disabled><span data-i18n="takeScene">Apply to Program</span><span aria-hidden="true">→</span></button>
+            </div>
+            <label class="title-editor" data-title-editor hidden>
+              <span data-i18n="titleText">Title text</span>
+              <input type="text" data-title value="ElFrontend" maxlength="42">
+            </label>
+            <div class="console-tools">
+              <details class="console-tool">
+                <summary><span class="tool-icon tool-stream" aria-hidden="true"></span><span data-i18n="destinations">Destinations</span><span class="tool-summary" data-live-state data-i18n="offline">Offline</span></summary>
+                <div class="tool-content">
+                  <div class="destination-options" data-destination-options>
+                    <label class="check"><input type="checkbox" checked value="YouTube" disabled><span>YouTube</span></label>
+                    <label class="check"><input type="checkbox" value="Twitch" disabled><span>Twitch</span></label>
+                    <label class="check"><input type="checkbox" value="Kick" disabled><span>Kick</span></label>
+                  </div>
+                  <button class="console-button" type="button" data-stream disabled data-i18n="simulateLive">Simulate going live</button>
+                </div>
+              </details>
+              <details class="console-tool">
+                <summary><span class="tool-icon tool-record" aria-hidden="true"></span><span data-i18n="tabRecording">Record</span><span class="tool-summary" data-record-state>00:00</span></summary>
+                <div class="tool-content">
+                  <label class="check"><input type="checkbox" data-dual disabled><span data-i18n="dualToggle">Include vertical MP4</span></label>
+                  <div class="record-actions">
+                    <button type="button" class="console-button" data-record disabled data-i18n="startRecording">Record</button>
+                    <button type="button" class="console-button" data-mark disabled data-i18n="markMoment">Mark moment</button>
+                  </div>
+                  <ul class="marker-list" data-markers hidden></ul>
+                </div>
+              </details>
+            </div>
+            <p class="visually-hidden" role="status" data-studio-status></p>
+          </div>
+        </section>
       </div>
     </section>
 

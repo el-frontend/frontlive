@@ -220,12 +220,12 @@ summary::-webkit-details-marker { display: none; }
 }
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
   align-items: center;
   gap: clamp(28px, 5vw, 80px);
   padding-block: clamp(48px, 6vw, 94px) clamp(36px, 5vw, 72px);
 }
-.hero-copy { align-self: start; padding-top: clamp(10px, 1.6vw, 23px); }
+.hero-copy { min-width: 0; }
 .byline {
   width: fit-content;
   gap: 4px;
@@ -255,6 +255,68 @@ summary::-webkit-details-marker { display: none; }
 .hero-lead { max-width: 38ch; margin-top: 20px; color: var(--muted); font-size: clamp(16px, 1.4vw, 20px); line-height: 1.5; }
 .hero .actions { margin-top: 24px; }
 .requirements { margin-top: 13px; color: var(--muted); font-size: 12px; }
+
+.hero-film {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #79533d;
+  border-radius: var(--radius);
+  background: #1b1310;
+  box-shadow: 0 25px 72px #0b0505bc, 0 0 54px #a9512e38;
+}
+.hero-film-bar, .hero-film-caption, .hero-film-app, .hero-film-formats, .hero-film-progress {
+  display: flex;
+  align-items: center;
+}
+.hero-film-bar, .hero-film-caption { justify-content: space-between; gap: 6px 14px; padding: 7px clamp(9px, 1.7vw, 19px); }
+.hero-film-bar { border-bottom: 1px solid #6e4b37; background: linear-gradient(105deg, #3b271e, #271b17 70%); }
+.hero-film-app { gap: 5px; color: var(--text); font-size: 14px; font-weight: 710; letter-spacing: -.032em; }
+.hero-film-formats { gap: 5px; }
+.hero-film-formats span {
+  padding: 2px 8px;
+  border: 1px solid #8a6048;
+  border-radius: 99px;
+  color: #ffdbc5;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.hero-video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #1a1310; }
+.hero-film-caption { flex-wrap: wrap; min-height: 46px; border-top: 1px solid #6c4833; color: #f0d5c4; font-size: 13px; }
+.hero-film-progress { gap: 7px; font-weight: 580; }
+.hero-film-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px #fc5f018a;
+}
+.hero-film-toggle {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid #79533d;
+  border-radius: 99px;
+  background: #352218;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 630;
+}
+.hero-film-toggle:hover { background: #4b2e20; }
+.hero-toggle-play, .hero-toggle-pause { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hero-film-toggle .play-icon { border-block-width: 4px; border-left-width: 6px; }
+.pause-icon { width: 8px; height: 8px; border-inline: 2px solid currentColor; }
+
+.practice-band {
+  padding-block: clamp(36px, 6vw, 85px);
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(ellipse at 72% 56%, #48281a73, transparent 65%), #171311;
+}
+.practice-layout { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); align-items: start; gap: clamp(24px, 6vw, 90px); }
+.practice-layout .practice-copy { margin: 0; padding-top: clamp(0px, 3vw, 46px); }
 
 .demo-console {
   --console-control: #29201c;
@@ -721,7 +783,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .language button { min-width: 27px; min-height: 26px; font-size: 11px; }
   .mobile-menu > summary { width: 33px; height: 33px; }
 
-  .hero, .demo-layout, .feature-panel, .performance-inner { grid-template-columns: minmax(0, 1fr); }
+  .hero, .demo-layout, .practice-layout, .feature-panel, .performance-inner { grid-template-columns: minmax(0, 1fr); }
   .hero { gap: 25px; padding-block: 32px 27px; }
   .hero-copy { padding-top: 0; text-align: center; }
   .hero h1, .hero h1:lang(es) { font-size: clamp(42px, 10.25vw, 68px); }
@@ -730,6 +792,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero .actions { justify-content: center; margin-top: 17px; }
   .hero .button { min-height: 41px; padding-inline: 13px; font-size: 13px; }
   .requirements { margin-top: 9px; }
+  .hero-film-caption { font-size: 11px; }
+  .hero-film-toggle { font-size: 11px; }
   .scene-select > span { display: inline; }
   .platforms { display: grid; gap: 7px; padding-block: 11px 18px; }
   .platforms ul { justify-content: start; }
@@ -744,7 +808,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .workflow-copy h3 { font-size: 19px; }
   .workflow-copy p { margin-block: 6px 9px; font-size: 12px; line-height: 1.42; }
   .workflow-link { align-items: baseline; padding: 5px 8px; line-height: 1.2; }
-  .demo-layout { gap: 19px; }
+  .demo-layout, .practice-layout { gap: 19px; }
   .features-heading { display: grid; align-items: start; }
   .feature-side { grid-template-rows: auto; }
   .feature-tabs { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 13px; }

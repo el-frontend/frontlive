@@ -14,9 +14,18 @@ const ES = {
   getFlive: "Obtener Flive",
   getMac: "Obtén Flive para Mac",
   byline: "Creado por",
-  heroLineOne: "Tu estudio en vivo.",
-  heroLineTwo: "En tu Mac.",
-  heroLead: "Prepara tu producción, emite en varias plataformas y graba en horizontal y vertical desde el mismo estudio.",
+  heroLineOne: "Un directo.",
+  heroLineTwo: "Dos formatos.",
+  heroLead: "Emite y graba en horizontal y vertical al mismo tiempo desde un estudio nativo para Mac.",
+  heroDualCanvas: "Horizontal y vertical a la vez",
+  heroTakeScene: "De Vista previa a Programa",
+  heroFollowCursor: "Seguimiento del cursor en vertical",
+  heroVideoDescription: "Vista previa silenciosa de Flive. Una escena se muestra en horizontal y vertical y pasa de Vista previa a Programa. Una ilustración muestra cómo el encuadre vertical sigue el cursor y el horizontal permanece fijo.",
+  heroPlayPreview: "Reproducir",
+  heroPausePreview: "Pausar",
+  practiceLabel: "Demo interactiva",
+  practiceTitle: "Ensaya tu próximo directo",
+  practiceCopy: "Elige una escena, aplícala a Programa y prueba el encuadre vertical. Luego simula una emisión o una grabación y marca un momento para la edición.",
   requirements: "macOS 14+ con Apple Silicon · Gratis y de código abierto",
   watchDemo: "Ver la demo",
   simulation: "Simulación",
@@ -189,7 +198,7 @@ function updateDownload(lang) {
 function setLanguage(lang) {
   const spanish = lang === "es";
   root.lang = lang;
-  document.title = spanish ? "Flive — Tu estudio en vivo para Mac" : englishTitle;
+  document.title = spanish ? "Flive — Un directo. Dos formatos." : englishTitle;
   for (const { element, key, property, english } of translations) {
     const translated = spanish ? ES[key] ?? english : english;
     if (property === "textContent") element.textContent = translated;
