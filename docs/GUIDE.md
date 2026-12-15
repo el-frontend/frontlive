@@ -14,6 +14,12 @@ Turn on **Studio mode** in the top bar. Select a scene, arrange its sources or a
 
 Click **Apply changes** to send the preview to Program on both canvases with the transition selected in **Controls**. Preview stays on that scene so you can keep editing. If you leave Studio mode with a different preview, you can apply it or return to Program. Returning restores the Program scene as it was applied, while edits to other scenes stay in the scene list.
 
+## MCP remote control
+
+Open **Settings → MCP**, switch the server on and choose **Create and copy key**. Configure a native Streamable HTTP client with `http://127.0.0.1:47831/mcp` and the key as a Bearer token. For another computer, use an SSH tunnel. See the [setup and tool examples in Spanish](MCP.md).
+
+Connect within ten minutes, verify the last six key characters with the operator, then **Approve** or **Reject** in Flive. If the first connection times out, retry after approval. Each approved key grants all tools, including recording and posting as the connected chat accounts. Choose **Revoke** to remove a key or turn the server off to remove them all. In studio mode, scene and banner edits stay in preview until applied. Audio changes take effect immediately.
+
 ## Overlays
 
 Open **Overlays** in the top bar. Choose **Create scene** for a new scene, or **Add to scene** to keep your current sources and add the overlay's layers. Use `⌘Z` to undo the addition in one step. For vertical overlays, enable the vertical canvas in **Settings → Video**.

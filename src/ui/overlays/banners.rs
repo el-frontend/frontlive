@@ -97,7 +97,7 @@ fn is_visible(source: &crate::config::Source) -> bool {
     Canvas::ALL.into_iter().any(|canvas| source.layout(canvas).visible)
 }
 
-fn set_visible(source: &mut crate::config::Source, visible: bool) {
+pub(in crate::ui) fn set_visible(source: &mut crate::config::Source, visible: bool) {
     for canvas in Canvas::ALL {
         let mut layout = source.layout(canvas);
         layout.visible = visible;

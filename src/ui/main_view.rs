@@ -3,6 +3,8 @@
 //! El preview vive en su propia vista: sólo ella se repinta a 30/60 fps; el
 //! resto de la ventana queda cacheado y no consume CPU mientras no cambie.
 
+mod remote;
+
 use super::clipboard::{self, Clip};
 use super::dialogs;
 use super::history::{self, History};
@@ -136,6 +138,7 @@ struct Drag {
 
 /// Estado de la aplicación y toda la lógica de edición. No es una vista.
 pub struct MainView {
+    pub(super) mcp: Option<remote::Remote>,
     pub config: Config,
     pub engine: Engine,
     pub selected: Option<u64>,
@@ -273,6 +276,7 @@ impl MainView {
         let live_signal = cx.new(|_| Ticker);
         let audio_signal = cx.new(|_| Ticker);
         let mut this = Self {
+            mcp: None,
             config,
             engine,
             selected: None,
@@ -316,6 +320,9 @@ impl MainView {
     }
 
     pub(super) fn tick(&mut self, cx: &mut Context<Self>) {
+        if self.mcp.as_mut().is_some_and(|remote| remote.server.expire()) {
+            cx.notify();
+        }
         self.sync_displays(cx);
         let stats = self.engine.stats();
         // Los dispositivos se consultan en segundo plano: AVFoundation puede
@@ -1858,6 +1865,7 @@ impl Shell {
             twitch.update(cx, |t, cx| t.sync_tokens(cx));
             youtube.update(cx, |y, cx| y.sync_tokens(cx));
             self.main.update(cx, |m, _| {
+                m.mcp = None;
                 m.save_now();
                 m.engine.shutdown();
             });
@@ -2296,6 +2304,14 @@ impl Render for TopBar {
                                     .on_click(on(&main, |m, _: &ClickEvent, _, cx| m.redo(cx))),
                             ),
                     ))
+                    .when_some(m.mcp.as_ref(), |el, remote| {
+                        let pending = remote.server.clients.iter().filter(|c| c.waiting()).count();
+                        let button = Button::new("open-mcp").small()
+                            .map(|b| if pending > 0 { b.primary().label(format!("MCP · {pending}")) } else { b.outline().label("MCP") })
+                            .tooltip(tr("Gestionar acceso remoto", "Manage remote access"))
+                            .on_click(on(&main, |m, _: &ClickEvent, window, cx| settings::open_tab(m, settings::MCP_TAB, window, cx)));
+                        el.child(own_clicks(button))
+                    })
                     .child(own_clicks(
                         Button::new("open-settings")
                             .ghost()

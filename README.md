@@ -14,6 +14,8 @@
   &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Guide</a>
   &nbsp;·&nbsp;
+  <a href="#mcp-remote-control">MCP remote control</a>
+  &nbsp;·&nbsp;
   <a href="docs/DEVELOPMENT.md">Build from source</a>
 </p>
 
@@ -29,6 +31,7 @@
 - **Sources**: screen, window, camera, mic, images, video, text, countdowns, web pages and on-screen chat.
 - **Overlay gallery**: animated ElFrontend presets, editable source layers, and imports from PNG, HTML or hosted widgets.
 - **Camera background removal** without a green screen, on the Neural Engine.
+- **[MCP remote control](#mcp-remote-control)** with in-app approval and revocation for recording, scenes, banners, audio and chat.
 - **Recording** to MP4 straight from the stream, no second encode. The file stays playable even if your Mac loses power.
 - **Built for long streams**: adaptive bitrate when your upload struggles, and cameras, mics and captures that recover by themselves.
 - In **English and Spanish**.
@@ -53,6 +56,44 @@ Video never touches the CPU: capture, compositing (Metal), preview and hardware 
 Download a `Flive-…-macos-arm64.zip` from [Releases](https://github.com/el-frontend/frontlive/releases) when available, or [build from source](#build-from-source). Unzip the package and move **Flive** to Applications. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
 
 Requires macOS 14 or later on Apple Silicon.
+
+## MCP remote control
+
+Flive's built-in MCP server starts off and listens only on the local Mac. [Guía en español y ejemplos de conexión por SSH](docs/MCP.md).
+
+1. Open **Settings → MCP**, turn on the server and click **Create and copy key**. Share a separate key privately with each operator. The full key goes to the clipboard.
+2. In a native MCP client, choose **Streamable HTTP** and enter `http://127.0.0.1:47831/mcp`. Paste the key into the Bearer token field, or set the header `Authorization: Bearer <key>`. Flive rejects requests with an `Origin` header.
+3. Connect the client. In Flive, click **MCP** in the top bar, confirm the last six key characters with the operator and choose **Approve** or **Reject**. The client supplies its own display name. If the initial connection times out after 30 seconds, approve the request and reconnect with the same key.
+4. Try asking “Which scene is on air?” to check the connection without changing the broadcast.
+
+**Access lasts until revoked.** Pending invitations expire after 10 minutes. Anyone with an approved key can reconnect and use all eight tools. Click **Revoke** to remove one key. Stopping the server or quitting Flive revokes all keys. Flive supports up to 12 pending and approved keys combined.
+
+### From another computer
+
+If the operator already has SSH access to the production Mac, run this on the operator's computer before connecting. Replace `user@production-mac` with the SSH destination.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:47831:127.0.0.1:47831 user@production-mac
+```
+
+Keep the tunnel open and use the same local MCP URL. Keep the HTTP port private. When finished, revoke the key in Flive and press `Ctrl+C` to close the tunnel.
+
+### MCP tools
+
+Run `get_status` first and replace the example scene and banner IDs with the ones it returns.
+
+| Tool | Example arguments | Effect |
+| --- | --- | --- |
+| `get_status` | `{}` | List scenes, program, preview, active scene banners, audio levels, recording and streaming status. |
+| `set_recording` | `{"recording":true}` | Start local recording. Use `false` to stop. |
+| `select_scene` | `{"scene_id":7}` | Switch to a scene. In studio mode, only the preview changes. |
+| `apply_preview` | `{"scene_id":7}` | Take all pending studio edits live if the specified scene is still in preview. |
+| `create_banner` | `{"scene_id":7,"format":"ticker","text":"Back in five","visible":true}` | Save a ticker, banner (`banner`) or lower third (`lower_third`) and return its ID. Lower thirds accept a `subtitle`. |
+| `set_banner` | `{"scene_id":7,"banner_id":12,"visible":false}` | Show or hide a banner on both canvases and optionally update its text or subtitle. |
+| `set_audio` | `{"channel":"mic","volume":0.8,"muted":false}` | Set mute or volume on an enabled `mic` or `system` channel. Volume ranges from 0 to 1.5, with 1 at 100%. |
+| `send_chat` | `{"platform":"twitch","text":"Welcome!"}` | Queue a plain message as the connected Twitch or YouTube (`youtube`) account. |
+
+In studio mode, scene and banner changes stay in preview until applied. Audio and recording changes take effect immediately. MCP cannot start or stop streaming, enable audio devices or run moderation commands.
 
 ## Build from source
 

@@ -1,6 +1,7 @@
 //! Selector de overlays preestablecidos e importados.
 
 mod banners;
+pub(super) use banners::set_visible as set_banner_visible;
 
 use super::controls::{FIELD_HEIGHT, text_field};
 use super::main_view::MainView;

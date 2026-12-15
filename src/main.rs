@@ -10,6 +10,7 @@ mod i18n;
 mod config;
 mod engine;
 mod logging;
+mod mcp;
 mod obs_import;
 mod overlays;
 mod selftest;

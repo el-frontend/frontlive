@@ -1,5 +1,7 @@
 //! Ventana de ajustes: destinos de emisión, codificador, vídeo, audio y grabación.
 
+mod remote;
+
 use super::controls::{FIELD_HEIGHT, select, text_field};
 use super::main_view::{MainView, on};
 use super::palette;
@@ -103,7 +105,7 @@ impl Render for SettingsTabs {
 }
 
 /// Pestañas de Ajustes, en el idioma actual.
-fn tabs() -> [&'static str; 6] {
+fn tabs() -> [&'static str; TAB_COUNT] {
     [
         tr("Emisión", "Stream"),
         tr("Salida", "Output"),
@@ -111,9 +113,11 @@ fn tabs() -> [&'static str; 6] {
         tr("Audio", "Audio"),
         tr("Grabación", "Recording"),
         tr("General", "General"),
+        "MCP",
     ]
 }
-const TAB_COUNT: usize = 6;
+pub(super) const MCP_TAB: usize = 6;
+const TAB_COUNT: usize = MCP_TAB + 1;
 const BODY_HEIGHT: f32 = 470.;
 
 impl SettingsView {
@@ -1337,6 +1341,7 @@ impl Render for SettingsView {
             2 => self.video_tab(cx),
             3 => self.audio_tab(cx),
             4 => self.record_tab(cx),
+            MCP_TAB => self.mcp_tab(cx),
             _ => self.mouse_tab(cx),
         };
         // Las pestañas las pinta el diálogo (ver `open_tab`): aquí sólo el cuerpo.

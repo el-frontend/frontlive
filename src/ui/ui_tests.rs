@@ -9,6 +9,7 @@ use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, TestAppContext, WindowO
 mod canvases;
 mod editing;
 mod bench;
+mod remote;
 
 #[gpui_kit::test]
 #[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
@@ -623,7 +624,7 @@ fn renders_main_window_and_every_settings_tab(cx: &mut TestAppContext) {
     let (handle, shell) = open_shell(cx, config);
     let main = shell.read_with(cx, |shell, _| shell.main().clone());
     main.update(cx, |m, cx| m.set_editing(Canvas::Vertical, cx));
-    for tab in 0..6 {
+    for tab in 0..=settings::MCP_TAB {
         cx.update_window(handle, |_, window, cx| {
             main.update(cx, |m, cx| settings::open_tab(m, tab, window, cx));
             frame(window, cx);
