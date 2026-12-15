@@ -6,7 +6,8 @@ import type { CloudflareConfig } from "cf/config";
 export default {
 	worker: {
 		name: "flive",
-		compatibilityDate: "2026-12-01",
+		compatibilityDate: "2026-06-24",
+		workersDev: true,
 		assets: {
 			htmlHandling: "auto-trailing-slash",
 			notFoundHandling: "none",

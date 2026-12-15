@@ -55,10 +55,21 @@ Without the certificate or the profile, `--dry-run` still builds an ad-hoc signe
 
 ## Website
 
-[`web/`](../web) is the Flive site: plain HTML, CSS and JS, with a static-assets Cloudflare Worker configuration ([`web/cloudflare.config.ts`](../web/cloudflare.config.ts)). Preview it with any static server. To deploy to your configured Cloudflare account:
+[`web/`](../web) contains Flive's HTML, CSS, JavaScript and other static assets. The `flive` Worker serves those files directly on the account's `workers.dev` subdomain. Preview the site locally with any static server.
+
+Deploy with the [Cloudflare CLI configuration](../web/cloudflare.config.ts):
 
 ```sh
 cd web && npx cf deploy .   # set CLOUDFLARE_ACCOUNT_ID if your login has several accounts
+```
+
+If you are already signed in with Wrangler, use its [equivalent configuration](../web/wrangler.jsonc):
+
+```sh
+cd web
+npx wrangler whoami
+npx wrangler deploy --dry-run
+npx wrangler deploy
 ```
 
 ## Diagnostics
