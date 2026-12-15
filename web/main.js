@@ -336,7 +336,14 @@ const menus = document.querySelectorAll(".product-menu, .mobile-menu");
 document.addEventListener("click", (event) => {
   const link = event.target.closest('a[href^="#"]');
   const tab = link && featureFor(link.hash);
-  if (tab) selectFeature(tab);
+  if (tab && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    selectFeature(tab);
+    if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+    const panel = document.getElementById(tab.dataset.panel);
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView();
+  }
   for (const menu of menus) {
     if (!menu.contains(event.target) || link) menu.open = false;
   }
