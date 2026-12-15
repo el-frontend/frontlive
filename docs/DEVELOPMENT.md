@@ -55,7 +55,7 @@ Without the certificate or the profile, `--dry-run` still builds an ad-hoc signe
 
 ## Website
 
-[`web/`](../web) contains Flive's HTML, CSS, JavaScript and other static assets. The `flive` Worker serves those files directly on the account's `workers.dev` subdomain. Preview the site locally with any static server.
+[`web/`](../web) contains Flive's HTML, CSS, JavaScript and other static assets. The `flive` Worker serves [flive.elfrontend.com](https://flive.elfrontend.com/) as its canonical address. The account's `workers.dev` URL also serves the Worker. Preview the site locally with any static server.
 
 Deploy with the [Cloudflare CLI configuration](../web/cloudflare.config.ts):
 

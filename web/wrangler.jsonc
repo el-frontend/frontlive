@@ -5,6 +5,9 @@
   "name": "flive",
   "compatibility_date": "2026-06-24",
   "workers_dev": true,
+  "routes": [
+    { "pattern": "flive.elfrontend.com", "custom_domain": true }
+  ],
   "assets": {
     "directory": ".",
     "html_handling": "auto-trailing-slash",

@@ -8,6 +8,7 @@ export default {
 		name: "flive",
 		compatibilityDate: "2026-06-24",
 		workersDev: true,
+		domains: ["flive.elfrontend.com"],
 		assets: {
 			htmlHandling: "auto-trailing-slash",
 			notFoundHandling: "none",
