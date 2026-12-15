@@ -171,3 +171,15 @@ pub fn display_uuid(id: u32) -> String {
         NonNull::new(text).map(|p| CFRetained::from_raw(p).to_string()).unwrap_or_default()
     }
 }
+
+/// Posición normalizada dentro de esta pantalla. CoreGraphics expresa tanto
+/// el cursor como los límites en puntos globales con origen arriba-izquierda.
+pub fn display_cursor(display: u32) -> Option<(f32, f32)> {
+    use objc2_core_graphics::{CGDisplayBounds, CGEvent};
+    let event = CGEvent::new(None)?;
+    let point = CGEvent::location(Some(&event));
+    let bounds = CGDisplayBounds(display);
+    let x = (point.x - bounds.origin.x) / bounds.size.width;
+    let y = (point.y - bounds.origin.y) / bounds.size.height;
+    ((0.0..1.0).contains(&x) && (0.0..1.0).contains(&y)).then_some((x as f32, y as f32))
+}

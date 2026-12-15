@@ -1263,8 +1263,38 @@ impl MainView {
         }
     }
 
+    pub(super) fn set_cursor_follow(&mut self, id: u64, enabled: bool, cx: &mut Context<Self>) {
+        let main = self.config.canvas_size(Canvas::Main);
+        let vertical = self.config.canvas_size(Canvas::Vertical);
+        let Some(source) = self.source_mut(id) else { return };
+        if !matches!(source.kind, SourceKind::Display { .. }) { return; }
+        source.cursor_follow.enabled = enabled;
+        // Al activar el segundo lienzo, una pantalla a tamaño completo queda
+        // como una franja 16:9 centrada. Sólo expandir esa disposición inicial.
+        let layout = source.layout(Canvas::Vertical);
+        if enabled && source.rect() == (0., 0., main.0 as f32, main.1 as f32)
+            && layout == source.layout(Canvas::Main).mapped(main, vertical)
+        {
+            self.fill_vertical(id, cx);
+        } else {
+            self.scene_changed(cx);
+        }
+    }
+
+    pub(super) fn fill_vertical(&mut self, id: u64, cx: &mut Context<Self>) {
+        let (w, h) = self.config.canvas_size(Canvas::Vertical);
+        if let Some(source) = self.source_mut(id) {
+            let crop = source.layout(Canvas::Vertical).crop;
+            source.set_geometry(Canvas::Vertical, (0., 0., w as f32, h as f32), crop);
+            self.scene_changed(cx);
+        }
+    }
+
     /// Ajusta la fuente al lienzo respetando su proporción nativa.
     pub fn fit_to_canvas(&mut self, id: u64, cx: &mut Context<Self>) {
+        if self.source(id).is_some_and(|s| s.follows_cursor(self.editing_canvas())) {
+            return self.fill_vertical(id, cx);
+        }
         let (cw, ch) = (self.canvas().0 as f32, self.canvas().1 as f32);
         let native = self.engine.native_size(id);
         let fitted = self.edit_source(id, |source| {
@@ -1372,10 +1402,15 @@ impl MainView {
     /// Recorta una fuente manteniendo en su sitio lo que ya se veía.
     pub fn set_crop(&mut self, id: u64, crop: Crop, cx: &mut Context<Self>) {
         let native = self.engine.native_size(id);
+        let canvas = self.editing_canvas();
         let changed = self.edit_source(id, |source| {
             let changed = source.kind.supports_crop() && source.crop != crop;
             if changed {
+                let rect = source.rect();
                 source.set_crop(crop, native);
+                if source.follows_cursor(canvas) {
+                    source.set_rect(rect);
+                }
             }
             changed
         });
@@ -1478,9 +1513,11 @@ impl MainView {
                 (x.round(), y.round(), w.round(), h.round())
             }
             DragKind::Crop(edges, native) => {
+                // En seguimiento, el recorte limita el paneo dentro de una caja fija.
+                let follow = self.source(drag.id).is_some_and(|s| s.follows_cursor(self.editing_canvas()));
                 let (rect, new_crop) = drag_crop(edges, (dx, dy), native, drag.start_rect, drag.start_crop);
                 crop = new_crop;
-                rect
+                if follow { drag.start_rect } else { rect }
             }
         };
         let id = drag.id;
@@ -1604,23 +1641,36 @@ impl MainView {
 
     pub fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.engine.is_recording() {
-            if let Some(path) = self.engine.stop_record() {
-                let reveal = path.clone();
+            let dual = self.stats.recording_vertical;
+            let path = self.engine.stop_record();
+            self.stats = self.engine.stats();
+            if let Some(error) = &self.stats.record_error {
+                window.push_notification(
+                    Notification::error(error.clone()).title(tr("Error de grabación", "Recording error")), cx,
+                );
+            } else if let Some(path) = path {
+                let title = if dual {
+                    tr("Grabaciones principal y vertical guardadas", "Main and vertical recordings saved")
+                } else {
+                    tr("Grabación guardada", "Recording saved")
+                };
                 window.push_notification(
                     Notification::success(path.file_name().unwrap_or_default().to_string_lossy().to_string())
-                        .title(tr("Grabación guardada", "Recording saved"))
-                        .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
+                        .title(title)
+                        .on_click(move |_, _, cx| cx.reveal_path(&path)),
                     cx,
                 );
             }
-        } else if let Err(error) = self.engine.start_record(&self.config) {
-            window.push_notification(
-                Notification::error(format!("{error:#}"))
-                    .title(tr("No se pudo iniciar la grabación", "Couldn't start recording")),
-                cx,
-            );
+        } else {
+            if let Err(error) = self.engine.start_record(&self.config) {
+                window.push_notification(
+                    Notification::error(format!("{error:#}"))
+                        .title(tr("No se pudo iniciar la grabación", "Couldn't start recording")),
+                    cx,
+                );
+            }
+            self.stats = self.engine.stats();
         }
-        self.stats = self.engine.stats();
         cx.notify();
     }
 
@@ -2207,7 +2257,8 @@ impl Render for TopBar {
                         el.child(badge(trf!("EN VIVO  {}", "LIVE  {}", format_clock(stats.stream_secs)), palette::live()))
                     })
                     .when(stats.recording, |el| {
-                        el.child(badge(format!("REC  {}", format_clock(stats.record_secs)), palette::live()))
+                        let label = if stats.recording_vertical { "REC ×2" } else { "REC" };
+                        el.child(badge(format!("{label}  {}", format_clock(stats.record_secs)), palette::live()))
                     })
                     .map(|el| {
                         if !m.config.vertical.enabled {
@@ -4136,7 +4187,7 @@ impl Dock {
                 Button::new("mark-moment").debug_selector(|| "mark-moment".into())
                     .small().outline().w_full().icon(lucide("bookmark"))
                     .label(tr("Marcar momento", "Mark moment")).tooltip("⇧⌘M")
-                    .disabled(m.stats.record_error.is_some())
+                    .disabled(m.stats.primary_record_failed)
                     .on_click(on(main, |m, _: &ClickEvent, window, cx| m.mark_recording(window, cx))),
             ))
             .child(div().w_full().debug_selector(|| "transition".into()).child(transition_menu))

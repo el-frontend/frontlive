@@ -26,13 +26,13 @@
 ## Features
 
 - **Multistream** to YouTube, Twitch, Kick, Instagram, TikTok, X or any RTMP server. Encoded once, sent everywhere; a dropped destination reconnects on its own.
-- **Horizontal and vertical at the same time**: a second 9:16 canvas with its own layout for TikTok, Instagram and YouTube Shorts.
+- **Horizontal and vertical at the same time**: a second 9:16 canvas with its own layout for TikTok, Instagram and YouTube Shorts. [Follow cursor](docs/GUIDE.md#follow-the-cursor) smoothly pans a screen capture in portrait while the horizontal view stays fixed.
 - **Twitch and YouTube built in**: sign in and the stream key sets itself. Both chats in one panel, stream title and category without leaving the app, Twitch Enhanced Broadcasting.
 - **Sources**: screen, window, camera, mic, images, video, text, countdowns, web pages and on-screen chat.
 - **Overlay gallery**: animated ElFrontend presets, editable source layers, and imports from PNG, HTML or hosted widgets.
 - **Camera background removal** without a green screen, on the Neural Engine.
 - **[MCP remote control](#mcp-remote-control)** with in-app approval and revocation for recording, scenes, banners, audio and chat.
-- **Recording** to MP4 straight from the stream, no second encode. The file stays playable even if your Mac loses power.
+- **[MP4 recording](docs/GUIDE.md#recording)** with an optional second vertical MP4. Both files use the same audio mix, even when you record offline.
 - **Built for long streams**: adaptive bitrate when your upload struggles, and cameras, mics and captures that recover by themselves.
 - In **English and Spanish**.
 
@@ -85,7 +85,7 @@ Run `get_status` first and replace the example scene and banner IDs with the one
 | Tool | Example arguments | Effect |
 | --- | --- | --- |
 | `get_status` | `{}` | List scenes, program, preview, active scene banners, audio levels, recording and streaming status. |
-| `set_recording` | `{"recording":true}` | Start local recording. Use `false` to stop. |
+| `set_recording` | `{"recording":true}` | Start local recording with the current settings, including the optional vertical MP4. Use `false` to stop both files. |
 | `select_scene` | `{"scene_id":7}` | Switch to a scene. In studio mode, only the preview changes. |
 | `apply_preview` | `{"scene_id":7}` | Take all pending studio edits live if the specified scene is still in preview. |
 | `create_banner` | `{"scene_id":7,"format":"ticker","text":"Back in five","visible":true}` | Save a ticker, banner (`banner`) or lower third (`lower_third`) and return its ID. Lower thirds accept a `subtitle`. |

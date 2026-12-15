@@ -32,6 +32,7 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 mod enhanced_session;
+mod follow;
 
 #[cfg(test)]
 pub(crate) use enhanced_session::tests::fake_server;
@@ -266,6 +267,7 @@ pub struct Stats {
     pub render_fps: f32,
     pub streaming: bool,
     pub recording: bool,
+    pub recording_vertical: bool,
     pub stream_secs: u64,
     pub record_secs: u64,
     pub frames_encoded: u64,
@@ -277,6 +279,7 @@ pub struct Stats {
     pub bitrates: Vec<CanvasBitrate>,
     pub record_bytes: u64,
     pub record_error: Option<String>,
+    pub primary_record_failed: bool,
     pub cpu_percent: f32,
     pub mem_mb: f32,
     pub gpu: GpuStats,
@@ -354,6 +357,7 @@ struct Inner {
     record_started: Mutex<Option<Instant>>,
     last_record_markers: Mutex<Option<Arc<RecordingMarkers>>>,
     last_record_error: Mutex<Arc<Mutex<Option<String>>>>,
+    vertical_record_error: Mutex<Option<Arc<Mutex<Option<String>>>>>,
     render_fps_x100: AtomicU32,
     frames_lagged: AtomicU64,
     running: AtomicBool,
@@ -583,6 +587,7 @@ impl Engine {
             record_started: Mutex::new(None),
             last_record_markers: Mutex::new(None),
             last_record_error: Default::default(),
+            vertical_record_error: Default::default(),
             render_fps_x100: AtomicU32::new(0),
             frames_lagged: AtomicU64::new(0),
             running: AtomicBool::new(true),
@@ -1066,16 +1071,18 @@ impl Engine {
         self.inner.scene_version.fetch_add(1, Ordering::Release);
     }
 
-    /// Codificador propio de grabación (calidad independiente del directo).
-    fn ensure_recording_pipeline(&self, config: &Config) -> Result<(Arc<Hub>, StreamInfo, KeyframeRequester)> {
+    /// El segundo MP4 reutiliza la señal vertical H.264, incluso sin destinos.
+    fn ensure_recording_pipeline(&self, canvas: Canvas, config: &Config) -> Result<(Arc<Hub>, StreamInfo, KeyframeRequester)> {
         let video = self.inner.video.lock().clone();
-        let Some(video_kbps) = config.output.record_quality.bitrate_kbps(video.width, video.height, video.fps) else {
-            let hub = self.ensure_pipeline(Canvas::Main, config)?;
+        let dedicated = config.output.record_quality.bitrate_kbps(video.width, video.height, video.fps)
+            .filter(|_| canvas == Canvas::Main);
+        let Some(video_kbps) = dedicated else {
+            let hub = self.ensure_pipeline(canvas, config)?;
             let info = self.inner.session.lock().as_ref()
-                .and_then(|s| s.pipelines[0].as_ref())
+                .and_then(|s| s.pipelines[ix(canvas)].as_ref())
                 .map(|p| p.info.stream_info());
             let Some(info) = info else { bail!(tr("No hay sesión de codificación", "No encoding session")) };
-            return Ok((hub, info, self.keyframe_requester(Canvas::Main)));
+            return Ok((hub, info, self.keyframe_requester(canvas)));
         };
         let _init = self.inner.pipeline_init.lock();
         {
@@ -1353,7 +1360,8 @@ impl Engine {
         self.inner.sync_captures();
     }
 
-    /// Graba el lienzo principal.
+    /// Abre todas las salidas antes de entregarles paquetes. Si falla una,
+    /// el directo conserva sus codificadores y no queda una grabación parcial.
     pub fn start_record(&self, config: &Config) -> Result<PathBuf> {
         if !self.inner.running.load(Ordering::Relaxed) {
             bail!(tr("Flive se está cerrando", "Flive is closing"));
@@ -1361,29 +1369,40 @@ impl Engine {
         if self.is_recording() && let Some(markers) = self.recording_markers() {
             return Ok(markers.video().to_owned());
         }
-        let (hub, info, requester) = self.ensure_recording_pipeline(config)?;
-        let headers = hub.headers.lock().clone();
-        let result = Recorder::start(
-            &config.output.record_dir, info, headers, requester.clone(), &self.inner.output_workers,
-        );
-        match result {
-            Ok(recorder) => {
-                let path = recorder.path.clone();
-                *self.inner.last_record_error.lock() = recorder.error.clone();
-                let markers = recorder.markers.clone();
-                *hub.recorder.write() = Some(recorder);
-                hub.sync_headers();
-                requester(None, KeyframeNeed::Now);
-                *self.inner.last_record_markers.lock() = Some(markers);
-                *self.inner.record_started.lock() = Some(Instant::now());
-                self.inner.sync_captures();
-                Ok(path)
-            }
-            Err(e) => {
-                self.end_idle_pipelines();
-                Err(e)
+        let dual = config.vertical.enabled && config.output.record_vertical;
+        let (path, portrait) = Recorder::paths(&config.output.record_dir, dual)?;
+        let mut outputs = Vec::with_capacity(if dual { 2 } else { 1 });
+        for (canvas, file) in [(Canvas::Main, Some(path.clone())), (Canvas::Vertical, portrait)] {
+            let Some(file) = file else { continue };
+            let open = || -> Result<_> {
+                let (hub, info, requester) = self.ensure_recording_pipeline(canvas, config)?;
+                let headers = hub.headers.lock().clone();
+                let recorder = Recorder::start(file, info, headers, requester.clone(), &self.inner.output_workers)?;
+                Ok((hub, recorder, requester))
+            };
+            match open() {
+                Ok(output) => outputs.push(output),
+                Err(error) => {
+                    for (_, recorder, _) in outputs {
+                        // El trabajador no ha recibido ningún frame todavía.
+                        let _ = std::fs::remove_file(&recorder.path);
+                    }
+                    self.end_idle_pipelines();
+                    return Err(error);
+                }
             }
         }
+        *self.inner.last_record_error.lock() = outputs[0].1.error.clone();
+        *self.inner.vertical_record_error.lock() = outputs.get(1).map(|(_, r, _)| r.error.clone());
+        *self.inner.last_record_markers.lock() = Some(outputs[0].1.markers.clone());
+        for (hub, recorder, requester) in outputs {
+            *hub.recorder.write() = Some(recorder);
+            hub.sync_headers();
+            requester(None, KeyframeNeed::Now);
+        }
+        *self.inner.record_started.lock() = Some(Instant::now());
+        self.inner.sync_captures();
+        Ok(path)
     }
 
     pub fn recording_markers(&self) -> Option<Arc<RecordingMarkers>> {
@@ -1412,13 +1431,13 @@ impl Engine {
         let hubs: Vec<Arc<Hub>> = {
             let guard = self.inner.session.lock();
             guard.as_ref().map(|s| {
-                s.recording.iter().chain(s.pipelines[0].iter()).map(|p| p.hub.clone()).collect()
+                s.recording.iter().chain(s.pipelines.iter().flatten()).map(|p| p.hub.clone()).collect()
             }).unwrap_or_default()
         };
         for hub in hubs {
             if let Some(r) = hub.recorder.write().take() {
                 // Al cerrarse el canal, el grabador drena la cola y finaliza el archivo.
-                path = Some(r.path);
+                path.get_or_insert(r.path);
             }
         }
         *self.inner.record_started.lock() = None;
@@ -1487,7 +1506,8 @@ impl Engine {
                     }
                 }
                 if let Some(r) = pipeline.hub.recorder.read().as_ref() {
-                    stats.record_bytes = r.bytes.load(Ordering::Relaxed);
+                    stats.recording_vertical |= canvas == Canvas::Vertical;
+                    stats.record_bytes += r.bytes.load(Ordering::Relaxed);
                 }
             }
             if let Some(recording) = &session.recording {
@@ -1502,12 +1522,20 @@ impl Engine {
                     detail: Some(tr("Grabación", "Recording").into()),
                 });
                 if let Some(r) = recording.hub.recorder.read().as_ref() {
-                    stats.record_bytes = r.bytes.load(Ordering::Relaxed);
+                    stats.record_bytes += r.bytes.load(Ordering::Relaxed);
                 }
             }
         }
         drop(session);
         stats.record_error = inner.last_record_error.lock().lock().clone();
+        stats.primary_record_failed = stats.record_error.is_some();
+        if let Some(error) = inner.vertical_record_error.lock().as_ref().and_then(|error| error.lock().clone()) {
+            stats.recording_vertical = false;
+            stats.record_error = Some(match stats.record_error {
+                Some(main) => format!("{main} · Vertical: {error}"),
+                None => format!("Vertical: {error}"),
+            });
+        }
         let (cpu, mem) = inner.cpu.lock().sample();
         stats.cpu_percent = cpu;
         stats.mem_mb = mem;
@@ -1688,13 +1716,27 @@ struct RenderScene {
     clocks: Vec<(u64, u64)>,
     banners: HashMap<u64, (crate::config::BannerFormat, Instant)>,
     banner_moving: bool,
+    follows: HashMap<usize, follow::Follow>,
 }
 
 impl RenderScene {
     fn resolve(original: &Arc<Scene>, canvas: Canvas, size: (u32, u32), slots: &CaptureSlots) -> Self {
         let layout = match canvas {
             Canvas::Main => original.clone(),
-            Canvas::Vertical => Arc::new(original.for_canvas(canvas)),
+            Canvas::Vertical => {
+                let mut scene = original.for_canvas(canvas);
+                // Si la pantalla ya se había agrandado más allá del lienzo para
+                // llenarlo, el cursor debe centrarse en la parte que se ve.
+                for source in &mut scene.sources {
+                    if source.follows_cursor(canvas) {
+                        let (x, y) = (source.x.max(0.), source.y.max(0.));
+                        let w = (source.x + source.w).min(size.0 as f32) - x;
+                        let h = (source.y + source.h).min(size.1 as f32) - y;
+                        if w >= 1. && h >= 1. { source.set_rect((x, y, w, h)); }
+                    }
+                }
+                Arc::new(scene)
+            }
         };
         let (w, h) = (size.0 as f32, size.1 as f32);
         let background = layout.sources.iter().rposition(|s| {
@@ -1704,6 +1746,7 @@ impl RenderScene {
         let mut frames = HashMap::new();
         let mut clocks = Vec::new();
         let mut banners = HashMap::new();
+        let mut follows = HashMap::new();
         let started = Instant::now();
         for (i, source) in layout.sources.iter().enumerate() {
             if !source.visible || source.w < 1.0 || source.h < 1.0 || source.opacity <= 0.001 {
@@ -1717,6 +1760,9 @@ impl RenderScene {
                 }
                 let outside = source.x >= w || source.y >= h || source.x + source.w <= 0.0 || source.y + source.h <= 0.0;
                 let size_only = background.is_some_and(|bg| i < bg) || (outside && !source.effects.shadow);
+                if !size_only && source.follows_cursor(canvas) {
+                    follows.insert(i, follow::Follow::default());
+                }
                 frames.insert(i, RenderInput { slot, generation: (0, 0), size_only, last_size: None });
             }
             if let SourceKind::Countdown(c) = &source.kind
@@ -1728,15 +1774,40 @@ impl RenderScene {
                 banners.insert(source.id, (banner.format, started));
             }
         }
-        Self { original: original.clone(), layout, size, frames, clocks, banners, banner_moving: false }
+        Self { original: original.clone(), layout, size, frames, clocks, banners, follows, banner_moving: false }
     }
 
-    fn inherit_banners(&mut self, previous: Option<&Self>, tick: Instant) {
+    fn inherit_motion(&mut self, previous: Option<&Self>, tick: Instant) {
+        // Una edición en otra capa no debe devolver la cámara al centro.
+        if let Some(previous) = previous {
+            for (&i, follow) in &mut self.follows {
+                let source = &self.layout.sources[i];
+                if let Some((_, state)) = previous.follows.iter().find(|&(&j, _)| {
+                    let old = &previous.layout.sources[j];
+                    old.id == source.id && CaptureKey::for_source(&old.kind) == CaptureKey::for_source(&source.kind)
+                }) {
+                    *follow = *state;
+                }
+            }
+        }
         for (id, (format, started)) in &mut self.banners {
             *started = previous.and_then(|scene| scene.banners.get(id))
                 .filter(|(old, _)| old == format)
                 .map_or(tick, |(_, started)| *started);
         }
+    }
+
+    fn cursor_changed(&mut self, tick: Instant) -> bool {
+        let mut changed = false;
+        for (&i, follow) in &mut self.follows {
+            let source = &self.layout.sources[i];
+            let input = &self.frames[&i];
+            let Some((w, h)) = input.last_size else { continue };
+            let display_id = input.slot.raw.display_id.load(Ordering::Relaxed);
+            let point = if display_id == 0 { None } else { platform::cg::display_cursor(display_id) };
+            changed |= follow.update(source, (w as f32, h as f32), point, tick);
+        }
+        changed
     }
 
     fn banners_changed(&mut self, tick: Instant) -> bool {
@@ -1751,8 +1822,12 @@ impl RenderScene {
 
     fn changed(&mut self, now_ms: u64) -> bool {
         let mut changed = false;
-        for input in self.frames.values_mut() {
-            changed |= input.changed();
+        for (i, input) in &mut self.frames {
+            let new_frame = input.changed();
+            if new_frame && self.follows.contains_key(i) {
+                input.last_size = input.slot.raw.get().map(|frame| (frame.width(), frame.height()));
+            }
+            changed |= new_frame;
         }
         if !self.clocks.is_empty() {
             for (end, previous) in &mut self.clocks {
@@ -1768,6 +1843,7 @@ impl RenderScene {
             &self.layout,
             now_ms,
             |id| self.banners.get(&id).map(|(_, started)| *started),
+            |i, source, native| Some(self.follows.get(&i)?.framing(source, native)),
             |i| self.frames.get(&i)?.slot.frame(),
         )
     }
@@ -1854,7 +1930,7 @@ impl StudioRender {
         comp.set_canvas(size.0, size.1);
         if refresh {
             let mut next = RenderScene::resolve(original, canvas, size, slots);
-            next.inherit_banners(self.scene.as_ref(), tick);
+            next.inherit_motion(self.scene.as_ref(), tick);
             self.scene = Some(next);
         }
         let scene = self.scene.as_mut().unwrap();
@@ -1865,7 +1941,7 @@ impl StudioRender {
             comp.set_banner_palette(*inner.banner_palette.lock());
         }
         let feeds_changed = comp.update_feeds(chat_messages, false);
-        let inputs_changed = scene.changed(wall_ms);
+        let inputs_changed = scene.changed(wall_ms) | scene.cursor_changed(tick);
         let banners_changed = scene.banners_changed(tick);
         if !(refresh || settings_changed || self.last_size != target || inputs_changed || banners_changed || feeds_changed
             || comp.waiting_for_images() || comp.has_fresh_images() || comp.animating() || comp.needs_chat_settle())
@@ -2163,7 +2239,7 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
                 let refresh = slots_changed || scenes[i].as_ref().is_none_or(|s| s.size != size || !Arc::ptr_eq(&s.original, &scene));
                 if refresh {
                     let mut next = RenderScene::resolve(&scene, canvas, size, &last_slots);
-                    next.inherit_banners(scenes[i].as_ref(), tick);
+                    next.inherit_motion(scenes[i].as_ref(), tick);
                     let previous = scenes[i].replace(next);
                     if let Some((from, ..)) = &transition
                         && previous.as_ref().is_some_and(|s| s.size == size && Arc::ptr_eq(&s.original, from))
@@ -2172,12 +2248,12 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
                     }
                 }
                 let shown = scenes[i].as_mut().unwrap();
-                let inputs_changed = shown.changed(wall_ms);
+                let inputs_changed = shown.changed(wall_ms) | shown.cursor_changed(tick);
                 let banners_changed = shown.banners_changed(tick);
                 let from = transition.as_ref().map(|(from, t, kind)| {
                     if slots_changed || outgoing[i].as_ref().is_none_or(|s| s.size != size || !Arc::ptr_eq(&s.original, from)) {
                         let mut next = RenderScene::resolve(from, canvas, size, &last_slots);
-                        next.inherit_banners(outgoing[i].as_ref(), tick);
+                        next.inherit_motion(outgoing[i].as_ref(), tick);
                         outgoing[i] = Some(next);
                     }
                     (outgoing[i].as_ref().unwrap(), *t, *kind)
@@ -2847,5 +2923,122 @@ fn live_keeps_captures_of_other_scenes_open() {
     }
     engine.inner.sync_captures();
     assert_eq!(open(), [CaptureKey::Window(2)]);
+    engine.shutdown();
+}
+
+#[cfg(test)]
+#[test]
+fn dual_recording_finalizes_both_canvases_and_keeps_primary_markers() {
+    use crate::config::{RecordCodec, RecordQuality};
+    for quality in [RecordQuality::High, RecordQuality::SameAsStream] {
+        let files = tempfile::tempdir().unwrap();
+        let mut cfg = Config::default();
+        cfg.audio.mic_enabled = false;
+        cfg.audio.system_enabled = false;
+        cfg.video.width = 320;
+        cfg.video.height = 180;
+        cfg.video.fps = 30;
+        cfg.vertical.enabled = true;
+        cfg.vertical.width = 180;
+        cfg.vertical.height = 320;
+        cfg.output.record_dir = files.path().to_str().unwrap().to_owned();
+        cfg.output.record_quality = quality;
+        cfg.output.record_codec = RecordCodec::H264;
+        cfg.output.record_vertical = true;
+        let source = cfg.new_source("Color", SourceKind::Color { rgb: 0x224477 });
+        cfg.active_scene_mut().sources.push(source);
+
+        let (engine, _preview) = Engine::new(&cfg);
+        let path = engine.start_record(&cfg).unwrap();
+        assert_eq!(engine.start_record(&cfg).unwrap(), path);
+        let stats = engine.stats();
+        assert!(stats.recording && stats.recording_vertical && !stats.streaming);
+        let main = engine.recording_markers().unwrap();
+        let hub = engine.hub(Canvas::Vertical).unwrap();
+        let portrait = hub.recorder.read().as_ref().unwrap().markers.clone();
+        assert_eq!(main.video(), path);
+        assert_eq!(portrait.video(), path.with_file_name(format!("{} - Vertical.mp4", path.file_stem().unwrap().to_string_lossy())));
+        let limit = Instant::now() + Duration::from_secs(5);
+        while (main.position() < 300 || portrait.position() < 300) && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(engine.mark_recording().unwrap().unwrap() >= 300);
+        assert!(portrait.position() >= 300);
+        assert_eq!(engine.stop_record().as_deref(), Some(path.as_path()));
+        engine.wait_for_outputs();
+        assert!(engine.inner.session.lock().is_none());
+        assert!(engine.stats().record_error.is_none());
+        engine.shutdown();
+
+        for (file, expected) in [(main.video(), (320, 180)), (portrait.video(), (180, 320))] {
+            let data = std::fs::read(file).unwrap();
+            let moov = data.windows(4).rposition(|b| b == b"moov").unwrap();
+            let metadata = &data[moov..];
+            assert!(metadata.windows(4).any(|b| b == b"mp4a"), "AAC: {file:?}");
+            let avc = metadata.windows(4).position(|b| b == b"avc1").unwrap();
+            let field = |offset: usize| u16::from_be_bytes(metadata[avc + offset..avc + offset + 2].try_into().unwrap());
+            assert_eq!((field(28), field(30)), expected);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn vertical_stream_and_recording_share_an_encoder_and_stop_independently() {
+    let files = tempfile::tempdir().unwrap();
+    let mut cfg = Config::default();
+    cfg.audio.mic_enabled = false;
+    cfg.audio.system_enabled = false;
+    cfg.video.width = 320;
+    cfg.video.height = 180;
+    cfg.vertical.enabled = true;
+    cfg.vertical.width = 180;
+    cfg.vertical.height = 320;
+    cfg.output.record_dir = files.path().to_str().unwrap().to_owned();
+    cfg.output.record_vertical = true;
+    let mut destination = Destination::new(crate::config::Platform::Custom);
+    destination.key = "selftest".into();
+    destination.enabled = true;
+    destination.canvas = Canvas::Vertical;
+    cfg.destinations = vec![destination];
+    let (engine, _preview) = Engine::new(&cfg);
+    for stream_first in [true, false] {
+        let (port, received) = fake_server();
+        cfg.destinations[0].server = format!("rtmp://127.0.0.1:{port}/live");
+        if stream_first {
+            engine.start_stream(&cfg).unwrap();
+        } else {
+            engine.start_record(&cfg).unwrap();
+        }
+        let hub = engine.hub(Canvas::Vertical).unwrap();
+        if stream_first {
+            engine.start_record(&cfg).unwrap();
+        } else {
+            engine.start_stream(&cfg).unwrap();
+        }
+        assert!(Arc::ptr_eq(&hub, &engine.hub(Canvas::Vertical).unwrap()));
+        let portrait = hub.recorder.read().as_ref().unwrap().markers.clone();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut video = false;
+        while !video || portrait.position() < 150 {
+            let msg = received.recv_timeout(deadline.saturating_duration_since(Instant::now())).unwrap();
+            video |= msg.type_id == 9 && msg.payload.get(1) == Some(&1);
+            assert!(Instant::now() < deadline);
+        }
+        if stream_first {
+            engine.stop_record().unwrap();
+            assert!(engine.is_streaming() && !engine.is_recording());
+            assert!(hub.broadcaster.read().is_some() && hub.recorder.read().is_none());
+            engine.stop_stream();
+        } else {
+            engine.stop_stream();
+            assert!(engine.stats().recording_vertical && !engine.is_streaming());
+            assert!(hub.broadcaster.read().is_none() && hub.recorder.read().is_some());
+            engine.stop_record().unwrap();
+        }
+        engine.wait_for_outputs();
+        assert!(engine.inner.session.lock().is_none());
+        assert!(engine.stats().record_error.is_none());
+    }
     engine.shutdown();
 }

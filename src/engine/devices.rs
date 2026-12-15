@@ -463,7 +463,7 @@ fn build_stream(
     health: Arc<ScreenHealth>,
     stall_at: Option<Instant>,
     hide_notifications: bool,
-) -> Option<ScreenStream> {
+) -> Option<(ScreenStream, u32)> {
     let audio_only = matches!(target, ScreenTarget::SystemAudio);
     let options = StreamOptions {
         canvas,
@@ -484,7 +484,12 @@ fn build_stream(
     };
     let slot = if audio_only { None } else { slot };
     let sink = Arc::new(Sink { slot, audio, seen: None, cancelled, stall_at, health: Some(health) });
-    ScreenStream::build(content, &target.stream_target(content)?, options, sink)
+    let resolved = target.stream_target(content)?;
+    let display_id = match resolved {
+        StreamTarget::Display { id, .. } => id,
+        _ => 0,
+    };
+    Some((ScreenStream::build(content, &resolved, options, sink)?, display_id))
 }
 
 /// Intervalo entre frames de una captura de vídeo: el del lienzo o, mientras
@@ -570,7 +575,10 @@ impl ScreenCapture {
                         });
                         let _ = tx.try_send(stream);
                     });
-                    if let Ok(Some(stream)) = rx.recv_timeout(Duration::from_secs(5)) {
+                    if let Ok(Some((stream, display_id))) = rx.recv_timeout(Duration::from_secs(5)) {
+                        if let Some(slot) = &slot {
+                            slot.display_id.store(display_id, Ordering::Relaxed);
+                        }
                         stream.start();
                         health.alive.store(super::sys::now_ns(), Ordering::Relaxed);
                         {
@@ -604,6 +612,9 @@ impl ScreenCapture {
                             let stop = running2.lock().as_ref().and_then(ScreenStream::stopped_by_system)
                                 .or(simulated.then_some(-3805));
                             if let Some(code) = stop {
+                                if let Some(slot) = &slot {
+                                    slot.display_id.store(0, Ordering::Relaxed);
+                                }
                                 if code == platform::capture::USER_STOPPED {
                                     // Lo ha parado el usuario: se respeta (se puede recargar la fuente).
                                     if !user_stopped {
@@ -679,6 +690,9 @@ impl ScreenCapture {
                             if let Some(running) = running2.lock().as_ref() {
                                 running.set_frame_interval(frame_interval(fps, now_active));
                             }
+                        }
+                        if let Some(slot) = &slot {
+                            slot.display_id.store(0, Ordering::Relaxed);
                         }
                         if cancelled2.load(Ordering::Relaxed) {
                             return;

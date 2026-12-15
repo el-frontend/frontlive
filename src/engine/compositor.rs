@@ -809,7 +809,7 @@ impl Compositor {
     /// Resuelve la escena en una lista de capas (no renderiza aún).
     #[cfg(test)]
     pub fn compose(&mut self, scene: &Scene, frame_for: impl FnMut(usize) -> Option<SourceFrame>) -> Vec<Layer> {
-        self.compose_at(scene, crate::config::now_ms(), |_| None, frame_for)
+        self.compose_at(scene, crate::config::now_ms(), |_| None, |_, _, _| None, frame_for)
     }
 
     pub fn compose_at(
@@ -817,6 +817,7 @@ impl Compositor {
         scene: &Scene,
         now_ms: u64,
         banner_start: impl Fn(u64) -> Option<std::time::Instant>,
+        framing: impl Fn(usize, &Source, (f32, f32)) -> Option<(crate::config::Rect, [f32; 4])>,
         mut frame_for: impl FnMut(usize) -> Option<SourceFrame>,
     ) -> Vec<Layer> {
         self.seen_loaded_seq = self.cache.borrow().loaded_seq;
@@ -968,9 +969,10 @@ impl Compositor {
             }
             // Se guarda el tamaño sin recortar: es la referencia del recorte.
             self.note_size(source.id, (iw, ih));
-            // "Contain": la parte visible nunca se deforma dentro de su rectángulo.
-            let ((x, y, w, h), _) = contain(source.rect(), source.crop.visible((iw, ih)));
-            let region = source.crop.uv((iw, ih));
+            let ((x, y, w, h), region) = framing(index, source, (iw, ih)).unwrap_or_else(|| {
+                let (rect, _) = contain(source.rect(), source.crop.visible((iw, ih)));
+                (rect, source.crop.uv((iw, ih)))
+            });
             let effects = &source.effects;
             let person = person.filter(|_| effects.remove_background);
             let radius = match effects.mask {

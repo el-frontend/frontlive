@@ -73,6 +73,17 @@ fn mcp_controls_program_preview_and_recording(cx: &mut TestAppContext) {
             }
             m.engine.wait_for_outputs();
             assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+            m.config.vertical.width = 180;
+            m.config.vertical.height = 320;
+            m.config.output.record_vertical = true;
+            m.set_vertical_enabled(true, cx);
+            for recording in [true, false] {
+                m.run_tool(Tool::SetRecording { recording }, window, cx).unwrap();
+                let status = m.run_tool(Tool::GetStatus {}, window, cx).unwrap();
+                assert_eq!(status["recording_vertical"], recording);
+            }
+            m.engine.wait_for_outputs();
+            assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
             m.engine.shutdown();
         });
     })

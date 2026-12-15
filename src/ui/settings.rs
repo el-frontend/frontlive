@@ -1120,6 +1120,26 @@ impl SettingsView {
                 app,
             ))
             .child(field(
+                tr("Segundo MP4 vertical", "Second vertical MP4"),
+                Some(if m.config.vertical.enabled {
+                    tr("Misma mezcla de audio. Usa H.264 y los ajustes de emisión vertical.",
+                       "Same audio mix. Uses H.264 and the vertical stream settings.")
+                } else {
+                    tr("Activa el lienzo vertical en Vídeo.", "Enable the vertical canvas in Video.")
+                }),
+                div().debug_selector(|| "record-vertical".into()).w(px(36.)).child(
+                    Switch::new("record-vertical")
+                        .accessibility_label(tr("Grabar también en vertical", "Also record vertically"))
+                        .checked(m.config.vertical.enabled && m.config.output.record_vertical)
+                        .disabled(!m.config.vertical.enabled)
+                        .on_change(on(&main, |m, on: &bool, _, cx| {
+                            m.config.output.record_vertical = *on;
+                            m.settings_changed(cx);
+                        })),
+                ),
+                app,
+            ))
+            .child(field(
                 tr("Calidad", "Quality"),
                 Some(tr(
                     "Alta calidad graba con mayor nitidez y color fiel sin depender del bitrate de emisión.",

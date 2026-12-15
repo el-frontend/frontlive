@@ -76,7 +76,8 @@ impl MainView {
             })
             .collect();
         json!({
-            "recording":self.engine.is_recording(),"streaming":self.engine.is_streaming(),
+            "recording":self.engine.is_recording(),"recording_vertical":self.stats.recording_vertical,
+            "streaming":self.engine.is_streaming(),
             "studio":self.in_studio_mode(),"pending":self.studio_pending(),
             "active_scene_id":self.config.active_scene,"program_scene_id":self.engine.program_scene().id,
             "scenes":scenes,"banners":banners,

@@ -34,8 +34,8 @@ Usa `get_status` para consultar los identificadores reales. Los números de la t
 
 | Herramienta | Ejemplo de argumentos | Efecto |
 | --- | --- | --- |
-| `get_status` | `{}` | Consulta escenas, programa, vista previa, rótulos de la escena activa, audio, grabación y emisión. |
-| `set_recording` | `{"recording":true}` | Inicia la grabación local. Usa `false` para detenerla. |
+| `get_status` | `{}` | Consulta escenas, programa, vista previa, rótulos de la escena activa, audio, grabación y emisión. `recording_vertical` indica si se está grabando el segundo MP4. |
+| `set_recording` | `{"recording":true}` | Inicia la grabación local con los ajustes de Flive. Si activaste **Segundo MP4 vertical**, graba ambos lienzos. Usa `false` para detener la grabación. |
 | `select_scene` | `{"scene_id":7}` | Selecciona una escena. |
 | `apply_preview` | `{"scene_id":7}` | Pasa al programa todos los cambios pendientes si esa escena sigue en la vista previa. |
 | `create_banner` | `{"scene_id":7,"format":"ticker","text":"Volvemos en cinco minutos","visible":true}` | Guarda un cintillo y devuelve su identificador. También admite `banner` y `lower_third`, este último con `subtitle` opcional. |

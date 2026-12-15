@@ -3,7 +3,7 @@
 use super::sys::PixelBuffer;
 use crate::config::{BrowserSource, SourceKind};
 use parking_lot::{Condvar, Mutex};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
@@ -69,6 +69,8 @@ const MAX_SCHEDULED: usize = 12;
 /// composición cuando nada ha cambiado.
 #[derive(Default)]
 pub struct FrameSlot {
+    /// Pantalla resuelta por UUID al abrir la captura. Cero mientras no haya señal.
+    pub(super) display_id: AtomicU32,
     frame: Mutex<Option<PixelBuffer>>,
     scheduled: Mutex<VecDeque<(Instant, PixelBuffer)>>,
     generation: AtomicU64,

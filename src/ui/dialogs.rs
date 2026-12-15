@@ -5,7 +5,7 @@ use super::main_view::{Devices, MainView};
 use super::{AppIcon, palette, parse_hex_color};
 use crate::config::{
     BROWSER_FPS, BrowserSource, COUNTDOWN_MAX_SECS, ChatBackground, ChatFeed, ChatPlatforms, ChatPreset, Countdown,
-    CountdownFont, CountdownFormat, CountdownState, CountdownWeight, Crop, Effects, Mask, Platform, SourceKind,
+    CountdownFont, CountdownFormat, CountdownState, CountdownWeight, Crop, CursorFollow, Effects, Mask, Platform, SourceKind,
     TwitchAlertStyle, now_ms,
 };
 use crate::engine::devices::{self, DeviceInfo, DisplayInfo};
@@ -1345,6 +1345,63 @@ impl SourceEditor {
         cx.notify();
     }
 
+    fn follow_controls(&self, cfg: CursorFollow, vertical: bool, cx: &Context<Self>) -> Div {
+        let id = self.source_id;
+        let muted = cx.theme().muted_foreground;
+        let option = |key, label: &'static str, value: u16, options, set: fn(&mut CursorFollow, u16)| {
+            let main = self.main.clone();
+            v_flex().flex_1().min_w_0().gap_1()
+                .child(div().text_xs().text_color(muted).child(label))
+                .child(picker(key, options, value, move |value, _, cx| {
+                    main.update(cx, |m, cx| {
+                        if let Some(source) = m.source_mut(id) {
+                            set(&mut source.cursor_follow, value);
+                            m.scene_changed(cx);
+                        }
+                    }).ok();
+                }))
+        };
+        let toggle = Switch::new("follow-cursor")
+            .small().label(tr("Seguir cursor", "Follow cursor"))
+            .disabled(!vertical).checked(cfg.enabled && vertical)
+            .on_change(cx.listener(move |this, enabled: &bool, window, cx| {
+                this.main.update(cx, |m, cx| m.set_cursor_follow(id, *enabled, cx)).ok();
+                this.reload_rect(window, cx);
+            }));
+        let panel = v_flex().gap_2().min_w_0()
+            .child(h_flex().gap_2()
+                .child(div().debug_selector(|| "cursor-follow".into()).child(toggle))
+                .when(vertical && cfg.enabled, |el| el.child(
+                    Button::new("fill-vertical").small().outline().label(tr("Rellenar vertical", "Fill vertical"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.main.update(cx, |m, cx| m.fill_vertical(id, cx)).ok();
+                            this.reload_rect(window, cx);
+                        })),
+                )))
+            .child(div().text_xs().text_color(muted).child(if vertical {
+                tr("Mueve el encuadre dentro del recorte manual. Solo afecta al lienzo vertical.",
+                   "Pans inside the manual crop. Only affects the vertical canvas.")
+            } else {
+                tr("Activa el lienzo vertical en Ajustes → Vídeo.", "Enable the vertical canvas in Settings → Video.")
+            }))
+            .when(vertical && cfg.enabled, |el| el
+                .child(h_flex().gap_2()
+                    .child(option("follow-delay", tr("Retardo", "Delay"), cfg.delay_ms,
+                        vec![("0 ms", 0), ("100 ms", 100), ("250 ms", 250), ("500 ms", 500), ("750 ms", 750), ("1 s", 1000)],
+                        |f, v| f.delay_ms = v))
+                    .child(option("follow-smoothing", tr("Suavizado", "Smoothing"), cfg.smoothing,
+                        vec![("0 %", 0), ("25 %", 25), ("50 %", 50), ("75 %", 75), ("100 %", 100)],
+                        |f, v| f.smoothing = v)))
+                .child(h_flex().gap_2()
+                    .child(option("follow-zone", tr("Zona muerta", "Dead zone"), cfg.dead_zone,
+                        vec![("0 %", 0), ("15 %", 15), ("30 %", 30), ("50 %", 50), ("70 %", 70)],
+                        |f, v| f.dead_zone = v))
+                    .child(option("follow-zoom", "Zoom", cfg.zoom,
+                        vec![(tr("Automático", "Auto"), 100), ("1.25×", 125), ("1.5×", 150), ("2×", 200), ("3×", 300)],
+                        |f, v| f.zoom = v))));
+        row("Vertical", panel, cx)
+    }
+
     fn set_cursor(&mut self, on: bool, cx: &mut Context<Self>) {
         let id = self.source_id;
         self.main
@@ -1819,6 +1876,10 @@ impl Render for SourceEditor {
             .gap_3()
             .child(row(tr("Nombre", "Name"), text_field(&self.name), app))
             .children(device_row)
+            .when(matches!(kind, Some(SourceKind::Display { .. })), |el| {
+                let vertical = main.as_ref().is_some_and(|main| main.read(cx).config.vertical.enabled);
+                el.child(self.follow_controls(current.as_ref().unwrap().cursor_follow, vertical, cx))
+            })
             .children(countdown_rows)
             .children(chat_rows)
             .children(alert_rows)

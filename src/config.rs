@@ -500,6 +500,7 @@ pub struct OutputSettings {
     pub record_dir: String,
     pub record_quality: RecordQuality,
     pub record_codec: RecordCodec,
+    pub record_vertical: bool,
     /// Reintentar la conexión automáticamente si un destino se cae.
     pub auto_reconnect: bool,
     /// Reintentos de la conexión de Twitch Enhanced antes de pedir a Twitch
@@ -527,6 +528,7 @@ impl Default for OutputSettings {
             record_dir,
             record_quality: RecordQuality::High,
             record_codec: RecordCodec::Hevc,
+            record_vertical: false,
             auto_reconnect: true,
             // ≈10 minutos de reintentos (ver `output::retry_delay`).
             max_reconnect_attempts: 60,
@@ -1351,6 +1353,36 @@ impl SourceKind {
     }
 }
 
+/// Paneo del encuadre vertical. El movimiento en curso sólo vive en el motor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CursorFollow {
+    pub enabled: bool,
+    pub delay_ms: u16,
+    pub smoothing: u16,
+    pub dead_zone: u16,
+    pub zoom: u16,
+}
+
+impl Default for CursorFollow {
+    fn default() -> Self {
+        Self { enabled: false, delay_ms: 250, smoothing: 75, dead_zone: 30, zoom: 100 }
+    }
+}
+
+impl CursorFollow {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn sanitize(&mut self) {
+        self.delay_ms = self.delay_ms.min(1000);
+        self.smoothing = self.smoothing.min(100);
+        self.dead_zone = self.dead_zone.min(80);
+        self.zoom = self.zoom.clamp(100, 300);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Source {
     pub id: u64,
@@ -1370,6 +1402,8 @@ pub struct Source {
     /// Disposición en el lienzo vertical (`None` hasta que se activa).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vertical: Option<Layout>,
+    #[serde(default, skip_serializing_if = "CursorFollow::is_default")]
+    pub cursor_follow: CursorFollow,
     #[serde(default, skip_serializing_if = "Effects::is_default")]
     pub effects: Effects,
 }
@@ -1495,6 +1529,10 @@ impl Crop {
 
 impl Source {
     /// Disposición en `canvas`. Sin disposición vertical propia se usa la principal.
+    pub fn follows_cursor(&self, canvas: Canvas) -> bool {
+        canvas == Canvas::Vertical && self.cursor_follow.enabled && matches!(self.kind, SourceKind::Display { .. })
+    }
+
     pub fn layout(&self, canvas: Canvas) -> Layout {
         let main = Layout { x: self.x, y: self.y, w: self.w, h: self.h, crop: self.crop, visible: self.visible };
         match canvas {
@@ -1638,6 +1676,7 @@ impl Source {
             opacity: 1.0,
             crop: Crop::default(),
             vertical: None,
+            cursor_follow: CursorFollow::default(),
             effects: Effects::default(),
         }
     }
@@ -1968,6 +2007,7 @@ impl Config {
                 source.w = finite_clamp(source.w, 64.0, 1.0, 32768.0);
                 source.h = finite_clamp(source.h, 64.0, 1.0, 32768.0);
                 source.opacity = finite_clamp(source.opacity, 1.0, 0.0, 1.0);
+                source.cursor_follow.sanitize();
                 sanitize_crop(&mut source.crop);
                 if let Some(v) = &mut source.vertical {
                     v.x = finite_clamp(v.x, 0.0, -32768.0, 32768.0);

@@ -51,28 +51,33 @@ pub struct Recorder {
 }
 
 impl Recorder {
+    pub fn paths(dir: &str, vertical: bool) -> Result<(PathBuf, Option<PathBuf>)> {
+        std::fs::create_dir_all(dir).with_context(|| trf!("No se pudo crear la carpeta {dir}", "Could not create the folder {dir}"))?;
+        check_free_space(Path::new(dir))?;
+        Ok(unique_paths(Path::new(dir), &local_timestamp(), vertical))
+    }
+
     pub fn start(
-        dir: &str,
+        path: PathBuf,
         info: StreamInfo,
         headers: Headers,
         request_keyframe: super::video_encoder::KeyframeRequester,
         workers: &OutputWorkers,
     ) -> Result<Self> {
-        std::fs::create_dir_all(dir).with_context(|| trf!("No se pudo crear la carpeta {dir}", "Could not create the folder {dir}"))?;
-        let dir_path = Path::new(dir);
-        check_free_space(dir_path)?;
-        let path = unique_path(dir_path, "mp4");
+        let space_dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let markers = Arc::new(RecordingMarkers::new(path.clone()));
-        let file = File::create(&path).with_context(|| trf!("No se pudo crear {}", "Could not create {}", path.display()))?;
+        let file = File::create_new(&path).with_context(|| trf!("No se pudo crear {}", "Could not create {}", path.display()))?;
         let writer = BufWriter::with_capacity(1 << 20, file);
-        let mut container = Mp4Writer::new(writer, &info)?;
+        let mut container = Mp4Writer::new(writer, &info).inspect_err(|_| {
+            let _ = std::fs::remove_file(&path);
+        })?;
         let (tx, rx) = bounded::<MediaPacket>(RECORD_QUEUE_CAPACITY);
         let bytes = Arc::new(AtomicU64::new(0));
         let error = Arc::new(Mutex::new(None));
         let delivery = Arc::new(Mutex::new(RecorderDelivery::default()));
         let (bytes2, error2, delivery2) = (bytes.clone(), error.clone(), delivery.clone());
         let timeline = markers.clone();
-        let space_dir = PathBuf::from(dir);
+
         let worker = std::thread::Builder::new()
             .name("midulive-record".into())
             .spawn(move || {
@@ -129,6 +134,7 @@ impl Recorder {
                     *error2.lock() = Some(e.to_string());
                 }
             })
+            .inspect_err(|_| { let _ = std::fs::remove_file(&path); })
             .context(tr("No se pudo iniciar el hilo de grabación", "Could not start the recording thread"))?;
         workers.track(worker);
         Ok(Self { tx, path, bytes, error, markers, dropped: AtomicU64::new(0), delivery })
@@ -200,15 +206,18 @@ fn check_free_space(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn unique_path(dir: &Path, ext: &str) -> PathBuf {
-    let stamp = local_timestamp();
-    let mut path = dir.join(format!("Flive {stamp}.{ext}"));
-    let mut n = 2;
-    while path.exists() || markers::sidecar(&path).exists() {
-        path = dir.join(format!("Flive {stamp} ({n}).{ext}"));
+fn unique_paths(dir: &Path, stamp: &str, vertical: bool) -> (PathBuf, Option<PathBuf>) {
+    let taken = |path: &PathBuf| path.exists() || markers::sidecar(path).exists();
+    let mut n = 1;
+    loop {
+        let stem = if n == 1 { format!("Flive {stamp}") } else { format!("Flive {stamp} ({n})") };
+        let main = dir.join(format!("{stem}.mp4"));
+        let portrait = vertical.then(|| dir.join(format!("{stem} - Vertical.mp4")));
+        if !taken(&main) && !portrait.as_ref().is_some_and(taken) {
+            return (main, portrait);
+        }
         n += 1;
     }
-    path
 }
 
 fn local_timestamp() -> String {
@@ -922,6 +931,21 @@ fn sample_to_chunk(b: &mut Boxes<'_>, switches: &[u32]) {
 mod tests {
     use super::*;
     use crate::engine::flv;
+
+    #[test]
+    fn paired_paths_skip_existing_vertical_files_and_orphaned_markers() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = |dual| unique_paths(dir.path(), "test", dual);
+        let (original, vertical) = paths(true);
+        std::fs::write(vertical.unwrap(), b"existing").unwrap();
+        assert_eq!(paths(false), (original, None));
+        let (main, _) = paths(true);
+        assert_eq!(main, dir.path().join("Flive test (2).mp4"));
+        std::fs::write(markers::sidecar(&main), b"existing").unwrap();
+        let (main, portrait) = paths(true);
+        assert_eq!(main, dir.path().join("Flive test (3).mp4"));
+        assert_eq!(portrait.unwrap(), dir.path().join("Flive test (3) - Vertical.mp4"));
+    }
 
     #[test]
     fn video_timing_preserves_short_and_long_gaps() {

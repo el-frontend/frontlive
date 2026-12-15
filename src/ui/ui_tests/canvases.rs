@@ -256,3 +256,55 @@ fn preview_shows_one_or_both_canvases(cx: &mut TestAppContext) {
     .unwrap();
     cx.update_window(handle, |_, window, cx| frame(window, cx)).unwrap();
 }
+
+#[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
+fn cursor_follow_and_vertical_recording_are_opt_in(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, VisualTestContext, point, px, size};
+    cx.background_executor.allow_parking();
+    let mut config = test_config();
+    let mut source = config.new_source("Screen", SourceKind::Display { display_id: 42, uuid: None, show_cursor: true });
+    source.visible = false;
+    let id = source.id;
+    let main_rect = source.rect();
+    assert!(!source.cursor_follow.enabled && !config.output.record_vertical);
+    config.scenes[0].sources.push(source);
+    let (handle, shell) = open_shell(cx, config);
+    let main = shell.read_with(cx, |s, _| s.main().clone());
+    cx.simulate_window_resize(handle, size(px(1320.), px(960.)));
+    let mut cx = VisualTestContext::from_window(handle, cx);
+    let click = |cx: &mut VisualTestContext, selector: &'static str| {
+        cx.run_until_parked();
+        for _ in 0..3 {
+            cx.update(|window, cx| frame(window, cx));
+        }
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        cx.simulate_click(point(bounds.left() + px(14.), bounds.center().y), Modifiers::none());
+        cx.update(|window, cx| frame(window, cx));
+    };
+    cx.update(|window, cx| main.update(cx, |m, cx| {
+        m.set_vertical_enabled(true, cx);
+        m.set_editing(Canvas::Vertical, cx);
+        dialogs::edit_source(m, id, window, cx);
+    }));
+    click(&mut cx, "cursor-follow");
+    main.read_with(&cx, |m, _| {
+        let screen = m.source(id).unwrap();
+        assert!(screen.cursor_follow.enabled);
+        assert_eq!(screen.rect(), (0., 0., 1080., 1920.));
+        assert_eq!(m.config.active_scene().sources[0].rect(), main_rect);
+    });
+    cx.update(|window, cx| {
+        window.close_dialog(cx);
+        frame(window, cx);
+        main.update(cx, |m, cx| crate::ui::settings::open_tab(m, 4, window, cx));
+    });
+    click(&mut cx, "record-vertical");
+    main.read_with(&cx, |m, _| {
+        let saved = serde_json::to_vec(&m.config).unwrap();
+        let restored: crate::config::Config = serde_json::from_slice(&saved).unwrap();
+        assert!(restored.output.record_vertical);
+        assert!(restored.active_scene().sources[0].cursor_follow.enabled);
+        m.engine.shutdown();
+    });
+}
