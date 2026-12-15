@@ -55,7 +55,7 @@ Without the certificate or the profile, `--dry-run` still builds an ad-hoc signe
 
 ## Website
 
-[`web/`](../web) contains Flive's HTML, CSS, JavaScript and other static assets. The `flive` Worker serves [flive.elfrontend.com](https://flive.elfrontend.com/) as its canonical address. The account's `workers.dev` URL also serves the Worker. Preview the site locally with any static server.
+[`web/`](../web) contains the HTML, CSS, JavaScript and static assets for Flive's official website, [flive.elfrontend.com](https://flive.elfrontend.com/). The `flive` Worker serves the site. Preview it locally with any static server.
 
 The explicit `flive.elfrontend.com/*` route takes priority over the zone's wildcard Worker route. The custom domain provisions DNS and TLS.
 

@@ -3,6 +3,7 @@ name = "flive"
 version = "0.2.0"
 edition = "2024"
 authors = ["Carlos Chao"]
+homepage = "https://flive.elfrontend.com/"
 license = "GPL-3.0-only"
 publish = false
 

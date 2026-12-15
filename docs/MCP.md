@@ -2,6 +2,8 @@
 
 Flive incluye un servidor [MCP con transporte Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). El servidor está apagado al abrir la app y solo escucha en el propio Mac. Funciona con clientes que permiten configurar un token Bearer y enviar peticiones HTTP sin cabecera `Origin`.
 
+Puedes ensayar cómo se aprueba o revoca el acceso desde el navegador en la [demo de control remoto de Flive](https://flive.elfrontend.com/#control).
+
 ## Invitar a alguien
 
 1. En el Mac de producción, abre **Ajustes → MCP** y activa el servidor. El botón **MCP** en la barra superior indica que está activo y muestra el número de solicitudes pendientes.

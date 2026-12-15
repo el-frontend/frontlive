@@ -2,6 +2,8 @@
 
 ## Getting started
 
+Visit the [official website](https://flive.elfrontend.com/) to get Flive for Mac, watch the presentation video or try the browser studio.
+
 1. Open **Settings → Stream** (`⌘,`), paste the stream key of each platform and turn it on. For Twitch and YouTube, **Connect** fills it in for you.
 2. Add sources with **+** in the Sources panel. Drag them in the preview to move and resize (they snap to edges and center; hold `Shift` to resize freely).
 3. Hold **Start Streaming** until it fills up (or press `⇧⌘S`). Stopping works the same way.

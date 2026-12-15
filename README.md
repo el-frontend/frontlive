@@ -11,7 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/el-frontend/frontlive/releases"><b>Releases</b></a>
+  <a href="https://flive.elfrontend.com/"><b>Official website</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/el-frontend/frontlive/releases">Releases</a>
   &nbsp;·&nbsp;
   <a href="docs/GUIDE.md">Guide</a>
   &nbsp;·&nbsp;
@@ -21,10 +23,12 @@
 </p>
 
 <p align="center">
-  <a href="docs/demos/flive-demo-en.mp4">
+  <a href="https://flive.elfrontend.com/#demo">
     <img src="docs/screenshot.png" alt="Watch the Flive demo with a horizontal and a vertical canvas">
   </a><br>
-  <a href="docs/demos/flive-demo-en.mp4"><b>Watch the demo in English (1:37)</b></a>
+  <a href="https://flive.elfrontend.com/#demo"><b>Watch the demo</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://flive.elfrontend.com/#try">Try the interactive studio</a>
 </p>
 
 ## Features
@@ -46,7 +50,7 @@ Flive shares buffers between capture, Metal compositing, preview and VideoToolbo
 
 ## Install
 
-Download a `Flive-…-macos-arm64.zip` from [Releases](https://github.com/el-frontend/frontlive/releases) when available, or [build from source](#build-from-source). Unzip the package and move **Flive** to Applications. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
+See the download and build options at [Get Flive for Mac](https://flive.elfrontend.com/#get-flive). When a `Flive-…-macos-arm64.zip` is available, unzip it and move **Flive** to Applications. Open it, add your stream keys in **Settings → Stream** (`⌘,`) and hold **Start Streaming**.
 
 Requires macOS 14 or later on Apple Silicon.
 

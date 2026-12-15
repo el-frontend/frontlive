@@ -56,6 +56,7 @@ fn body(cx: &App) -> Div {
                 .gap_1()
                 .flex_wrap()
                 .justify_center()
+                .child(link("about-website", tr("Sitio web", "Website"), env!("CARGO_PKG_HOMEPAGE").into()))
                 .child(link("about-source", tr("Código fuente", "Source code"), REPO.into()))
                 .child(link("about-license", tr("Licencia", "License"), format!("{REPO}/blob/main/LICENSE")))
                 .child(link("about-notice", tr("Términos adicionales", "Additional terms"), format!("{REPO}/blob/main/NOTICE.md")))

@@ -1,6 +1,6 @@
 # Security
 
-Flive is a free side project made in spare time. If you find a security problem, reports are very welcome, but read this first so nobody expects what isn't on offer.
+[Flive](https://flive.elfrontend.com/) is a free side project made in spare time. If you find a security problem, reports are very welcome, but read this first so nobody expects what isn't on offer.
 
 ## No bounty, no warranty, no obligations
 

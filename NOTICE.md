@@ -1,6 +1,6 @@
 # Flive notices
 
-Flive was created by Carlos Chao (ElFrontend) as a modified version of the original project. Copyright © 2026 Carlos Chao for the Flive modifications.
+[Flive](https://flive.elfrontend.com/) was created by Carlos Chao (ElFrontend) as a modified version of the original project. Copyright © 2026 Carlos Chao for the Flive modifications.
 
 Flive is distributed under the [GNU General Public License version 3](LICENSE) with the applicable additional terms below.
 
