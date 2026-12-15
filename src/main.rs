@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+// Copyright © 2026 Carlos Chao (ElFrontend) for the Flive modifications.
 // Copyright © 2026 Miguel Ángel Durán (midudev). Additional terms under
 // section 7 of the license (attribution, trademarks): see NOTICE.md.
 //! Flive: alternativa nativa a OBS para macOS. Todo el código `unsafe` (FFI con

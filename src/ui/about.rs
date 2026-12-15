@@ -43,7 +43,7 @@ fn body(cx: &App) -> Div {
                         .child(trf!("Versión {} · ElFrontend", "Version {} · ElFrontend", env!("CARGO_PKG_VERSION"))),
                 ),
         )
-        .child(div().text_sm().child("Copyright © 2026 Miguel Ángel Durán (midudev)"))
+        .child(div().text_sm().child("© 2026 Carlos Chao (ElFrontend)"))
         .child(link("about-upstream", "Based on Midulive by midudev", UPSTREAM.into()))
         .child(div().text_xs().text_color(theme.muted_foreground).child(tr(
             "Software libre: puedes redistribuirlo y modificarlo según la GNU General Public License versión 3, \

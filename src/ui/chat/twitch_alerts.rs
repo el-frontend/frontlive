@@ -52,7 +52,7 @@ impl Chat {
     /// preview, pero no se emite.
     pub fn test_twitch_alert(&mut self, cx: &mut Context<Self>) {
         let user = self.main.upgrade().and_then(|m| m.read(cx).twitch.read(cx).user.clone());
-        let (author, name) = user.map_or_else(|| (String::new(), "midudev".to_string()), |u| (u.login, u.display_name));
+        let (author, name) = user.map_or_else(|| (String::new(), "Flive".to_string()), |u| (u.login, u.display_name));
         let message = Message {
             platform: Platform::Twitch,
             id: String::new(),

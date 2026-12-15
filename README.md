@@ -6,7 +6,8 @@
 
 <p align="center">
   <b>Go live everywhere at once. Native on macOS, light on your Mac.</b><br>
-  A native alternative to OBS by ElFrontend, written in Rust.
+  A native alternative to OBS written in Rust. Flive was created by Carlos Chao (ElFrontend).<br>
+  <a href="https://github.com/midudev/midulive">Based on Midulive by midudev.</a>
 </p>
 
 <p align="center">
@@ -41,18 +42,7 @@
 
 ## Light by design
 
-Original Midulive benchmark against OBS Studio, streaming the same scene (4K screen, 4K camera, microphone and a web overlay):
-
-|                    | Midulive     | OBS Studio 33 | Midulive uses |
-| ------------------ | ------------ | ------------- | ------------- |
-| CPU (one core)     | **27 %**     | 37 %          | 27 % less     |
-| Memory             | **659 MB**   | 1,579 MB      | 58 % less     |
-| GPU time           | **73 ms/s**  | 120 ms/s      | 39 % less     |
-| Threads            | **46**       | 131           | 65 % less     |
-
-<sub>Apple M4 Max. H.264 1080p30 at 6000 kbps CBR, hardware encoder, to a local RTMP server; average of 60 s. OBS Studio 33.0.3 with the OpenGL renderer; web overlay processes included.</sub>
-
-Video never touches the CPU: capture, compositing (Metal), preview and hardware encoding (VideoToolbox) share the same GPU buffers. When nothing on screen changes, nothing is redrawn. No Electron, no Chromium, no ffmpeg.
+Flive shares buffers between capture, Metal compositing, preview and VideoToolbox hardware encoding. The compositor skips unchanged scenes. Read more about [how Flive stays light](docs/DEVELOPMENT.md#how-it-stays-light).
 
 ## Install
 
@@ -109,13 +99,8 @@ Signing in to Twitch or YouTube needs your own app credentials in `.env.local`: 
 
 ## Thanks
 
-Based on Midulive by midudev ([original project](https://github.com/midudev/midulive)). Thanks to [OBS Studio](https://obsproject.com) and everyone who has built it over the years for paving the way.
+Thanks to [OBS Studio](https://obsproject.com) and everyone who has built it over the years for paving the way.
 
 ## License
 
-Flive is free software under the [GNU GPL v3](LICENSE), with two [additional terms](NOTICE.md):
-
-- **Credit**: anything built from Midulive must say *"Based on Midulive by midudev"* in its About window.
-- **Name and icon**: forks need their own name and icon. See [TRADEMARKS.md](TRADEMARKS.md).
-
-Third-party notices are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Platform logos are trademarks of their owners.
+Flive is free software under the [GNU GPL v3](LICENSE). See the [copyright and additional terms](NOTICE.md), [trademark information](TRADEMARKS.md) and [third-party notices](THIRD_PARTY_LICENSES.md).
