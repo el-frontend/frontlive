@@ -307,17 +307,20 @@ struct RenderSession {
     started: Instant,
 }
 
+type CanvasScenes = [Arc<Scene>; 2];
+type TransitionFrame = Option<(Arc<Scene>, f32, TransitionKind)>;
+
 struct Inner {
-    scene: Mutex<Arc<Scene>>,
+    scene: Mutex<CanvasScenes>,
     /// En modo estudio, la escena editable se compone aparte del programa.
-    studio_scene: Mutex<Option<Arc<Scene>>>,
+    studio_scene: Mutex<Option<CanvasScenes>>,
     scene_version: AtomicU64,
     banner_palette: Mutex<BannerPalette>,
     video: Mutex<VideoSettings>,
     /// Tamaño del lienzo vertical (`None`: desactivado).
     vertical: Mutex<Option<(u32, u32)>>,
     transition: Mutex<TransitionSettings>,
-    active_transition: Mutex<Option<Transition>>,
+    active_transition: Mutex<[Option<Transition>; 2]>,
     /// Lienzos que muestra el preview (por índice de lienzo).
     preview_canvases: Mutex<[bool; 2]>,
     /// Alguien usa los frames (preview visible, emisión o grabación).
@@ -379,24 +382,27 @@ pub struct Engine {
     inner: Arc<Inner>,
 }
 
-/// ¿Se ve la fuente en algún lienzo activo?
-fn shown(source: &Source, vertical: bool) -> bool {
-    source.visible || (vertical && source.layout(Canvas::Vertical).visible)
-}
-
 /// Capturas que conviene tener abiertas en directo aunque no se vean: las que
 /// tardan en dar su primera imagen (abrir una pantalla o una cámara lleva de
 /// 0,2 a 1 s, más que una transición). Los vídeos y las páginas no: sonarían o
 /// gastarían CPU sin verse.
-fn standby_captures(scenes: &[Scene], vertical: bool) -> Vec<CaptureKey> {
+fn standby_captures<'a>(scenes: impl IntoIterator<Item = (Canvas, &'a [Scene])>) -> Vec<CaptureKey> {
     let mut keys = Vec::new();
-    for source in scenes.iter().flat_map(|s| &s.sources).filter(|s| shown(s, vertical)) {
-        let warm = matches!(source.kind, SourceKind::Display { .. } | SourceKind::Window { .. } | SourceKind::Camera { .. });
-        if let Some(key) = CaptureKey::for_source(&source.kind).filter(|k| warm && !keys.contains(k)) {
-            keys.push(key);
+    for (canvas, scenes) in scenes {
+        for source in scenes.iter().flat_map(|s| &s.sources).filter(|s| s.layout(canvas).visible) {
+            let warm = matches!(source.kind, SourceKind::Display { .. } | SourceKind::Window { .. } | SourceKind::Camera { .. });
+            if let Some(key) = CaptureKey::for_source(&source.kind).filter(|k| warm && !keys.contains(k)) {
+                keys.push(key);
+            }
         }
     }
     keys
+}
+
+fn scene_arcs([main, vertical]: [&Scene; 2]) -> CanvasScenes {
+    let first = Arc::new(main.clone());
+    let second = if std::ptr::eq(main, vertical) { first.clone() } else { Arc::new(vertical.clone()) };
+    [first, second]
 }
 
 impl Inner {
@@ -443,16 +449,19 @@ impl Inner {
         let mut captures = self.captures.lock();
         let scene = self.scene.lock().clone();
         let studio = self.studio_scene.lock().clone();
-        let from = self.active_transition.lock().as_ref().map(|t| t.from.clone());
+        let from = self.active_transition.lock().each_ref().map(|t| t.as_ref().map(|t| t.from.clone()));
         let video = self.video.lock().clone();
         let vertical = self.vertical.lock().is_some();
-        let program: Vec<&Source> = scene
-            .sources
-            .iter()
-            .chain(from.iter().flat_map(|s| s.sources.iter()))
-            .filter(|s| shown(s, vertical))
-            .collect();
-        let draft: Vec<_> = studio.iter().flat_map(|s| &s.sources).filter(|s| shown(s, vertical)).collect();
+        let canvases = Canvas::ALL.into_iter().filter(|&canvas| canvas == Canvas::Main || vertical);
+        let program: Vec<&Source> = canvases.clone().flat_map(|canvas| {
+            let i = ix(canvas);
+            scene[i].sources.iter()
+                .chain(from[i].iter().flat_map(|s| &s.sources))
+                .filter(move |s| s.layout(canvas).visible)
+        }).collect();
+        let draft: Vec<_> = canvases.flat_map(|canvas| {
+            studio.iter().flat_map(move |pair| &pair[ix(canvas)].sources).filter(move |s| s.layout(canvas).visible)
+        }).collect();
         let sources = || program.iter().chain(&draft).copied();
         let mut needed: Vec<CaptureKey> = sources().filter_map(|s| CaptureKey::for_source(&s.kind)).collect();
         if self.stream_started.lock().is_some() || self.record_started.lock().is_some() {
@@ -533,15 +542,16 @@ impl Inner {
 
     /// Progreso de la transición en curso. Si acaba de terminar, la quita y
     /// devuelve `ended = true`.
-    fn transition_progress(&self) -> (Option<(Arc<Scene>, f32, TransitionKind)>, bool) {
-        let mut active = self.active_transition.lock();
-        let Some(transition) = active.as_ref() else { return (None, false) };
-        let t = transition.start.elapsed().as_secs_f32() / transition.duration.as_secs_f32().max(0.001);
-        if t >= 1.0 {
-            *active = None;
-            return (None, true);
-        }
-        (Some((transition.from.clone(), t, transition.kind)), false)
+    fn transition_progress(&self) -> [(TransitionFrame, bool); 2] {
+        self.active_transition.lock().each_mut().map(|active| {
+            let Some(transition) = active.as_ref() else { return (None, false) };
+            let t = transition.start.elapsed().as_secs_f32() / transition.duration.as_secs_f32().max(0.001);
+            if t >= 1.0 {
+                *active = None;
+                return (None, true);
+            }
+            (Some((transition.from.clone(), t, transition.kind)), false)
+        })
     }
 }
 
@@ -554,18 +564,18 @@ impl Engine {
         let (preview_tx, preview_rx) = async_channel::bounded(1);
         let vertical = config.vertical.enabled.then_some((config.vertical.width, config.vertical.height));
         let inner = Arc::new(Inner {
-            scene: Mutex::new(Arc::new(config.studio_program.as_ref().unwrap_or_else(|| config.active_scene()).clone())),
-            studio_scene: Mutex::new(config.studio_program.as_ref().map(|_| Arc::new(config.active_scene().clone()))),
+            scene: Mutex::new(scene_arcs(Canvas::ALL.map(|canvas| config.program_on(canvas).unwrap_or_else(|| config.scene_on(canvas))))),
+            studio_scene: Mutex::new(config.studio_program.as_ref().map(|_| scene_arcs(Canvas::ALL.map(|canvas| config.scene_on(canvas))))),
             scene_version: AtomicU64::new(1),
             banner_palette: Mutex::default(),
             video: Mutex::new(config.video.clone()),
             vertical: Mutex::new(vertical),
             transition: Mutex::new(config.transition),
-            active_transition: Mutex::new(None),
+            active_transition: Mutex::new([None, None]),
             preview_canvases: Mutex::new([true, false]),
             consuming: Arc::new(AtomicBool::new(true)),
             captures: Mutex::new(HashMap::new()),
-            standby: Mutex::new(standby_captures(&config.scenes, vertical.is_some())),
+            standby: Mutex::new(standby_captures(Canvas::ALL.into_iter().filter(|&canvas| canvas == Canvas::Main || vertical.is_some()).map(|canvas| (canvas, config.scene_bank(canvas).0)))),
             capture_slots: Mutex::default(),
             audio_sessions: Mutex::new(AudioSessions::default()),
             preview: Mutex::new([None, None]),
@@ -663,49 +673,69 @@ impl Engine {
         }
     }
 
-    /// Cambia la escena. Si es otra escena (no una edición de la misma), el
-    /// cambio se hace con la transición configurada.
     pub fn set_scene(&self, scene: &Scene) {
-        self.publish_scene(scene, false);
+        self.publish_scenes([scene; 2], [false; 2], true);
     }
 
+    #[cfg(test)]
     pub fn program_scene(&self) -> Arc<Scene> {
-        self.inner.scene.lock().clone()
+        self.program_on(Canvas::Main)
     }
 
-    /// Aplica también una transición si se editó la misma escena.
+    pub fn program_on(&self, canvas: Canvas) -> Arc<Scene> {
+        self.inner.scene.lock()[ix(canvas)].clone()
+    }
+
+    #[cfg(test)]
     pub fn take_preview(&self, scene: &Scene) {
-        self.publish_scene(scene, true);
+        self.publish_scenes([scene; 2], [true; 2], true);
     }
 
-    fn publish_scene(&self, scene: &Scene, transition_edits: bool) {
-        let next = Arc::new(scene.clone());
+    /// Publica el par de escenas. Los cambios de id transicionan por lienzo;
+    /// en modo estudio también se pueden aplicar cambios de la misma escena.
+    pub fn publish_scenes(&self, scenes: [&Scene; 2], transition_edits: [bool; 2], animate: bool) {
         {
             let mut current = self.inner.scene.lock();
-            if current.id != next.id || (transition_edits && *current != next) {
-                let settings = *self.inner.transition.lock();
-                let duration = settings.duration();
-                *self.inner.active_transition.lock() = (!duration.is_zero()).then(|| Transition {
-                    from: current.clone(),
-                    start: Instant::now(),
-                    duration,
-                    kind: settings.kind,
-                });
+            let mut active = self.inner.active_transition.lock();
+            let settings = *self.inner.transition.lock();
+            let duration = if animate { settings.duration() } else { Duration::ZERO };
+            let start = Instant::now();
+            for (i, next) in scenes.into_iter().enumerate() {
+                if current[i].as_ref() == next {
+                    continue;
+                }
+                if current[i].id != next.id || transition_edits[i] {
+                    active[i] = (!duration.is_zero()).then(|| Transition {
+                        from: current[i].clone(),
+                        start,
+                        duration,
+                        kind: settings.kind,
+                    });
+                }
+                current[i] = if i == 1 && std::ptr::eq(scenes[0], next) { current[0].clone() } else { Arc::new(next.clone()) };
             }
-            *current = next;
         }
         self.inner.scene_version.fetch_add(1, Ordering::Release);
         self.inner.sync_captures();
     }
 
-    pub fn set_studio_scene(&self, scene: Option<&Scene>) {
+    pub fn set_studio_scenes(&self, scenes: Option<[&Scene; 2]>) {
         let changed_mode = {
             let mut current = self.inner.studio_scene.lock();
-            if current.as_deref() == scene {
+            if current.as_ref().map(|pair| pair.each_ref().map(Arc::as_ref)) == scenes {
                 return;
             }
-            let changed_mode = current.is_some() != scene.is_some();
-            *current = scene.map(|scene| Arc::new(scene.clone()));
+            let changed_mode = current.is_some() != scenes.is_some();
+            match (current.as_mut(), scenes) {
+                (Some(pair), Some(scenes)) => {
+                    for (i, scene) in scenes.into_iter().enumerate() {
+                        if pair[i].as_ref() != scene {
+                            pair[i] = if i == 1 && std::ptr::eq(scenes[0], scene) { pair[0].clone() } else { Arc::new(scene.clone()) };
+                        }
+                    }
+                }
+                (_, scenes) => *current = scenes.map(scene_arcs),
+            }
             changed_mode
         };
         if changed_mode {
@@ -715,23 +745,29 @@ impl Engine {
         self.inner.sync_captures();
     }
 
-    /// Todas las escenas. En directo, sus pantallas, ventanas y cámaras siguen
-    /// abiertas (ver `standby_captures`); se aplica en el siguiente `set_scene`.
-    pub fn set_scenes(&self, scenes: &[Scene]) {
+    /// Todas las escenas. En directo, sus pantallas, ventanas y cámaras siguen abiertas.
+    pub fn set_scenes(&self, config: &Config) {
         let vertical = self.inner.vertical.lock().is_some();
-        *self.inner.standby.lock() = standby_captures(scenes, vertical);
+        *self.inner.standby.lock() = standby_captures(Canvas::ALL.into_iter()
+            .filter(|&canvas| canvas == Canvas::Main || vertical)
+            .map(|canvas| (canvas, config.scene_bank(canvas).0)));
     }
 
     /// Un arrastre sólo cambia la geometría. Los lectores conservan su escena
     /// y varios movimientos entre dos fotogramas pueden editar la misma copia.
     pub fn set_source_geometry(&self, id: u64, canvas: Canvas, rect: crate::config::Rect, crop: crate::config::Crop) {
-        let edit = |scene: &mut Arc<Scene>| {
-            if let Some(source) = Arc::make_mut(scene).sources.iter_mut().find(|s| s.id == id) {
-                source.set_geometry(canvas, rect, crop);
+        let edit = |scenes: &mut CanvasScenes| {
+            if let Some(index) = scenes[ix(canvas)].sources.iter().position(|s| s.id == id) {
+                let i = ix(canvas);
+                let shared = Arc::ptr_eq(&scenes[0], &scenes[1]);
+                Arc::make_mut(&mut scenes[i]).sources[index].set_geometry(canvas, rect, crop);
+                if shared {
+                    scenes[1 - i] = scenes[i].clone();
+                }
             }
         };
-        if let Some(scene) = self.inner.studio_scene.lock().as_mut() {
-            edit(scene);
+        if let Some(scenes) = self.inner.studio_scene.lock().as_mut() {
+            edit(scenes);
             return;
         }
         edit(&mut self.inner.scene.lock());
@@ -749,7 +785,7 @@ impl Engine {
 
     /// ¿Hay una transición en curso? (Para pruebas e interfaz.)
     pub fn in_transition(&self) -> bool {
-        self.inner.active_transition.lock().is_some()
+        self.inner.active_transition.lock().iter().any(Option::is_some)
     }
 
     /// Cambia resolución/fps. Se ignora el tamaño mientras hay una sesión activa.
@@ -897,13 +933,12 @@ impl Engine {
 
     /// Cómo está la imagen de cada fuente con captura de `scene` que se ve
     /// (para avisar antes de emitir).
-    pub fn frame_health(&self, scene: &Scene) -> Vec<(u64, FrameHealth)> {
-        let vertical = self.inner.vertical.lock().is_some();
+    pub fn frame_health(&self, scene: &Scene, canvas: Canvas) -> Vec<(u64, FrameHealth)> {
         let captures = self.inner.captures.lock();
         scene
             .sources
             .iter()
-            .filter(|s| shown(s, vertical))
+            .filter(|s| s.layout(canvas).visible)
             .filter_map(|source| {
                 let key = CaptureKey::for_source(&source.kind)?;
                 let health = match captures.get(&key).and_then(|entry| entry.slot.get()) {
@@ -2136,11 +2171,13 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
         frame_index += skipped;
 
         let version = inner.scene_version.load(Ordering::Acquire);
-        let (scene, (transition, transition_ended)) = {
-            let scene = inner.scene.lock();
-            (scene.clone(), inner.transition_progress())
+        let (program_scenes, progress) = {
+            let scenes = inner.scene.lock();
+            (scenes.clone(), inner.transition_progress())
         };
-        if transition_ended {
+        let transition_ended = progress.each_ref().map(|(_, ended)| *ended);
+        let transitions = progress.map(|(transition, _)| transition);
+        if transition_ended.contains(&true) {
             // Ya no hacen falta las capturas de la escena saliente.
             inner.sync_captures();
         }
@@ -2164,16 +2201,19 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
         let settings_changed = version != last_version;
         last_version = version;
         comps.iter_mut().for_each(|comp| comp.set_clock(tick));
-        if settings_changed || transition_ended || was_live != is_live || was_preview != preview_target {
+        if settings_changed || transition_ended.contains(&true) || was_live != is_live || was_preview != preview_target {
             let mut keep = HashMap::new();
-            let sources = scene.sources.iter().chain(transition.iter().flat_map(|(from, _, _)| from.sources.iter()));
-            for source in sources {
-                let rasterized = matches!(source.kind, SourceKind::Image { .. } | SourceKind::Text { .. }
-                    | SourceKind::Banner(_) | SourceKind::Chat(_) | SourceKind::ChatFeed(_) | SourceKind::Countdown(_)
-                    | SourceKind::TwitchAlerts(_));
-                let visible = ((is_live[0] || preview_target[0]) && source.visible)
-                    || ((is_live[1] || preview_target[1]) && source.layout(Canvas::Vertical).visible);
-                *keep.entry(source.id).or_default() |= rasterized && visible;
+            for (i, canvas) in Canvas::ALL.into_iter().enumerate() {
+                if !is_live[i] && !preview_target[i] {
+                    continue;
+                }
+                let sources = program_scenes[i].sources.iter().chain(transitions[i].iter().flat_map(|(from, _, _)| &from.sources));
+                for source in sources {
+                    let rasterized = matches!(source.kind, SourceKind::Image { .. } | SourceKind::Text { .. }
+                        | SourceKind::Banner(_) | SourceKind::Chat(_) | SourceKind::ChatFeed(_) | SourceKind::Countdown(_)
+                        | SourceKind::TwitchAlerts(_));
+                    *keep.entry(source.id).or_default() |= rasterized && source.layout(canvas).visible;
+                }
             }
             let chat = inner.chat_highlight.lock().clone();
             let alert = inner.twitch_alert.lock().clone().filter(|alert| !alert.test || studio_scene.is_none());
@@ -2214,6 +2254,8 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
             // de modo que la GPU encadene el vertical detrás del principal sin huecos.
             for canvas in Canvas::ALL {
                 let i = ix(canvas);
+                let scene = &program_scenes[i];
+                let transition = &transitions[i];
                 let encoder = &live[i];
                 let wants_preview = preview_target[i];
                 if was_live[i] != is_live[i] || was_preview[i] != wants_preview {
@@ -2236,12 +2278,12 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
                 };
                 let comp = &mut comps[i];
                 comp.set_canvas(size.0, size.1);
-                let refresh = slots_changed || scenes[i].as_ref().is_none_or(|s| s.size != size || !Arc::ptr_eq(&s.original, &scene));
+                let refresh = slots_changed || scenes[i].as_ref().is_none_or(|s| s.size != size || !Arc::ptr_eq(&s.original, scene));
                 if refresh {
-                    let mut next = RenderScene::resolve(&scene, canvas, size, &last_slots);
+                    let mut next = RenderScene::resolve(scene, canvas, size, &last_slots);
                     next.inherit_motion(scenes[i].as_ref(), tick);
                     let previous = scenes[i].replace(next);
-                    if let Some((from, ..)) = &transition
+                    if let Some((from, ..)) = transition
                         && previous.as_ref().is_some_and(|s| s.size == size && Arc::ptr_eq(&s.original, from))
                     {
                         outgoing[i] = previous;
@@ -2258,7 +2300,7 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
                     }
                     (outgoing[i].as_ref().unwrap(), *t, *kind)
                 });
-                let rerender = inputs_changed || banners_changed || refresh || settings_changed || transition_ended || from.is_some()
+                let rerender = inputs_changed || banners_changed || refresh || settings_changed || transition_ended[i] || from.is_some()
                     || was_live[i] != is_live[i] || (encoder.is_some() && outputs[i].is_none())
                     || comp.waiting_for_images() || comp.has_fresh_images()
                     || comp.animating() || comp.needs_chat_settle() || feeds_changed[i];
@@ -2403,7 +2445,7 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
                 if let (Some(scene), Some(size), true) = (&studio_scene, size, preview_target[i]) {
                     let view = studio[i].get_or_insert_with(|| StudioRender::new(&metal));
                     new_studio[i] = time_stage(profile, &mut preview, || view.render(
-                        scene, canvas, (size, preview_size[i]), &last_slots, (slots_changed, settings_changed),
+                        &scene[i], canvas, (size, preview_size[i]), &last_slots, (slots_changed, settings_changed),
                         tick, wall_ms, &inner, &chat_messages,
                     ));
                 } else {
@@ -2412,18 +2454,18 @@ fn compositor_loop(weak: Weak<Inner>, adapt_tx: crossbeam_channel::Sender<()>) {
             }
         });
 
-        if transition_ended {
-            for comp in &comps {
-                comp.finish_transition();
+        for i in 0..2 {
+            if transition_ended[i] {
+                comps[i].finish_transition();
+            }
+            if transitions[i].is_none() {
+                outgoing[i] = None;
             }
         }
         let preview_removed = [0, 1].map(|i| was_preview[i] && !preview_target[i]);
         last_preview_size = preview_size;
         was_preview = preview_target;
         was_live = is_live;
-        if transition.is_none() {
-            outgoing = [None, None];
-        }
         let editing_comps = studio.each_ref().map(|s| s.as_ref().map(|s| &s.comp));
         *inner.chat_rects.lock() = if studio_scene.is_some() {
             editing_comps.map(|comp| comp.and_then(|comp| comp.chat_rect))
@@ -2557,6 +2599,51 @@ fn studio_renders_saved_program_and_draft_on_both_canvases() {
     engine.wait_for_outputs();
     let bytes = std::fs::read(recording).unwrap();
     assert!(bytes.windows(4).any(|tag| tag == b"moov"));
+    engine.shutdown();
+}
+
+#[cfg(test)]
+#[test]
+fn separate_scenes_render_and_transition_only_on_the_changed_canvas() {
+    let mut config = Config::default();
+    config.audio.mic_enabled = false;
+    config.audio.system_enabled = false;
+    (config.video.width, config.video.height) = (320, 180);
+    config.vertical.enabled = true;
+    (config.vertical.width, config.vertical.height) = (180, 320);
+    config.transition = TransitionSettings { kind: TransitionKind::Fade, duration_ms: 300 };
+    let background = config.new_source("Fondo", SourceKind::Color { rgb: 0xffffff });
+    config.scenes[0].sources.push(background);
+    config.split_scenes();
+
+    let (engine, _) = Engine::new(&config);
+    engine.set_preview_canvases(&Canvas::ALL);
+    for canvas in Canvas::ALL {
+        let (width, height) = config.canvas_size(canvas);
+        engine.set_preview_size(canvas, width, height);
+    }
+    let wait_for_vertical = |white: bool| {
+        let deadline = Instant::now() + Duration::from_secs(4);
+        loop {
+            engine.preview_seen();
+            let black = Canvas::ALL.map(|canvas| engine.preview_frame(canvas).map(|frame| super::sys::is_black(&frame)));
+            if black == [Some(false), Some(!white)] {
+                break;
+            }
+            assert_ne!(black[0], Some(true), "horizontal composition changed: {black:?}");
+            assert!(Instant::now() < deadline, "vertical white: {white}, frames black: {black:?}");
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    };
+    wait_for_vertical(true);
+    let horizontal = engine.program_on(Canvas::Main);
+    let dark = Scene::new("Vertical vacío");
+    engine.publish_scenes([config.scene_on(Canvas::Main), &dark], [false; 2], true);
+    assert!(Arc::ptr_eq(&engine.program_on(Canvas::Main), &horizontal));
+    let active = engine.inner.active_transition.lock();
+    assert!(active[0].is_none() && active[1].is_some());
+    drop(active);
+    wait_for_vertical(false);
     engine.shutdown();
 }
 
@@ -2912,7 +2999,7 @@ fn live_keeps_captures_of_other_scenes_open() {
     assert_eq!(open(), [CaptureKey::Window(1)]);
     // En directo también la de la otra escena (no la oculta); al terminar se cierra.
     *engine.inner.stream_started.lock() = Some(Instant::now());
-    engine.set_scenes(&cfg.scenes);
+    engine.set_scenes(&cfg);
     engine.set_scene(&cfg.scenes[0]);
     assert_eq!(open(), [CaptureKey::Window(1), CaptureKey::Window(2)]);
     engine.set_scene(&cfg.scenes[1]);

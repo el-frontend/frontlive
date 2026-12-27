@@ -69,12 +69,12 @@ impl Panel {
                 return Some(id);
             }
             let name = clipboard::unique_name(banner.format.label(), |name| {
-                main.config.active_scene().sources.iter().any(|source| source.name == name)
+                main.edit_scene().sources.iter().any(|source| source.name == name)
             });
             let mut source = main.config.new_source(name, SourceKind::Banner(banner.clone()));
             set_visible(&mut source, false);
             let id = source.id;
-            main.config.active_scene_mut().sources.push(source);
+            main.edit_scene_mut().sources.push(source);
             main.scene_changed(cx);
             Some(id)
         });
@@ -115,7 +115,7 @@ impl Render for Panel {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(main) = self.main.upgrade() else { return v_flex() };
         let main = main.read(cx);
-        let scene = main.config.active_scene();
+        let scene = main.edit_scene();
         let is_studio = main.config.studio_program.is_some();
         let theme = cx.theme().clone();
         let muted = theme.muted_foreground;

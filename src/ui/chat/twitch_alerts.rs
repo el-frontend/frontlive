@@ -3,7 +3,7 @@
 //! fuente; las que llegan mientras tanto esperan su turno.
 
 use super::*;
-use crate::config::{SourceKind, TwitchAlert, TwitchAlertEvent, TwitchAlertStyle};
+use crate::config::{Canvas, SourceKind, TwitchAlert, TwitchAlertEvent, TwitchAlertStyle};
 use crate::i18n::tr;
 use std::collections::VecDeque;
 
@@ -173,12 +173,14 @@ impl Chat {
         self.twitch_alerts.current = next;
     }
 
-    /// Estilos de las fuentes «Alertas de Twitch» de la escena activa.
+    /// Estilos de las fuentes «Alertas de Twitch» de los lienzos activos.
     fn alert_styles(&self, cx: &App) -> Vec<TwitchAlertStyle> {
         let Some(main) = self.main.upgrade() else { return Vec::new() };
-        let sources = &main.read(cx).config.active_scene().sources;
-        sources
-            .iter()
+        let config = &main.read(cx).config;
+        Canvas::ALL.into_iter()
+            .filter(|&canvas| canvas == Canvas::Main || (config.vertical.enabled && config.vertical_scenes.is_some()))
+            .flat_map(|canvas| std::iter::once(config.scene_on(canvas)).chain(config.program_on(canvas)))
+            .flat_map(|scene| &scene.sources)
             .filter_map(|s| match &s.kind {
                 SourceKind::TwitchAlerts(style) => Some(style.clone()),
                 _ => None,

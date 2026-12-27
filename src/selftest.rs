@@ -342,7 +342,7 @@ pub fn run(args: &[String]) -> i32 {
     }
     let preview = engine.preview_frame(preview_canvas).map(|p| (p.width(), p.height()));
     println!("preview={preview:?} bitrates={:?}", engine.stats().bitrates);
-    let health = engine.frame_health(&config.scenes[0]);
+    let health = engine.frame_health(&config.scenes[0], preview_canvas);
     println!("estado de las fuentes: {health:?}");
     if let Some(path) = &snapshot {
         save_png(engine.preview_frame(preview_canvas), path);

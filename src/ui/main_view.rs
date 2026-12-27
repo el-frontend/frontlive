@@ -160,6 +160,7 @@ pub struct MainView {
     mic_slider: Entity<SliderState>,
     system_slider: Entity<SliderState>,
     history: History,
+    vertical_history: Option<History>,
     /// Pantallas conectadas en la última comprobación (`sync_displays`).
     displays_seen: Vec<u32>,
     clipboard: Option<Clip>,
@@ -197,8 +198,8 @@ pub struct MainView {
     /// Ajustes → Ratón espera a que se pulse el botón que se va a asignar.
     pub mouse_learning: bool,
     /// Escena en pantalla y la anterior, para «volver a la escena de antes».
-    scene_now: u64,
-    scene_before: Option<u64>,
+    scene_now: [u64; 2],
+    scene_before: [Option<u64>; 2],
     _subs: Vec<Subscription>,
 }
 
@@ -264,7 +265,8 @@ impl MainView {
         })
         .detach();
 
-        let active_scene = config.active_scene;
+        let active_scene = Canvas::ALL.map(|canvas| config.scene_on(canvas).id);
+        let vertical_history = config.vertical_scenes.as_ref().map(|bank| History::new(&bank.scenes, bank.active));
         let history = History::new(&config.scenes, config.active_scene);
         let countdowns_shown = countdowns_shown(&config);
         let weak = cx.weak_entity();
@@ -293,6 +295,7 @@ impl MainView {
             mic_slider,
             system_slider,
             history,
+            vertical_history,
             displays_seen: Vec::new(),
             clipboard: None,
             target: EditTarget::Sources,
@@ -311,7 +314,7 @@ impl MainView {
             mouse_hook: None,
             mouse_learning: false,
             scene_now: active_scene,
-            scene_before: None,
+            scene_before: [None; 2],
             _subs: subs,
         };
         this.engine.set_preview_canvases(this.shown_canvases());
@@ -387,9 +390,7 @@ impl MainView {
     /// Ids de las cuentas atrás que siguen en marcha (en todas las escenas).
     fn running_countdowns(&self) -> Vec<u64> {
         let now = now_ms();
-        self.config
-            .scenes
-            .iter()
+        self.config.all_scenes()
             .flat_map(|scene| &scene.sources)
             .filter(|s| matches!(&s.kind, SourceKind::Countdown(c) if c.is_running(now)))
             .map(|s| s.id)
@@ -429,8 +430,11 @@ impl MainView {
     /// Cambia el lienzo que se edita (sólo entre los que se ven).
     pub fn set_editing(&mut self, canvas: Canvas, cx: &mut Context<Self>) {
         if self.editing_canvas() != canvas && self.shown_canvases().contains(&canvas) {
+            self.preview_mouse_up(cx);
             self.editing = canvas;
-            self.drag = None;
+            if self.config.vertical_scenes.is_some() {
+                self.selected = None;
+            }
             cx.notify();
         }
     }
@@ -442,6 +446,8 @@ impl MainView {
             return;
         }
         let shown = self.shown_canvases();
+        let editing = self.editing_canvas();
+        self.preview_mouse_up(cx);
         let hidden = &mut self.config.ui.hidden_canvases;
         if shown.contains(&canvas) {
             if shown.len() == 1 {
@@ -452,25 +458,29 @@ impl MainView {
             hidden.retain(|c| *c != canvas);
             self.editing = canvas;
         }
-        self.drag = None;
         self.engine.set_preview_canvases(self.shown_canvases());
+        if editing != self.editing_canvas() && self.config.vertical_scenes.is_some() {
+            self.selected = None;
+        }
         self.settings_changed(cx);
     }
 
     /// Tras cambiar los ajustes del lienzo vertical: da posición vertical a las
     /// fuentes que no la tengan y avisa al motor.
     pub fn vertical_changed(&mut self, cx: &mut Context<Self>) {
+        self.config.ensure_vertical_layouts();
         let vertical = &self.config.vertical;
         self.engine.set_vertical(vertical.enabled.then_some((vertical.width, vertical.height)));
-        if vertical.enabled {
-            self.config.ensure_vertical_layouts();
-            if let Some(program) = &self.config.studio_program {
-                self.engine.set_scene(program);
-            }
+        self.engine.set_scenes(&self.config);
+        self.publish_program(false);
+        if self.in_studio_mode() {
             self.sync_edit_scene();
         }
         self.engine.set_preview_canvases(self.shown_canvases());
         self.drag = None;
+        if self.selected.is_some_and(|id| self.source(id).is_none()) {
+            self.selected = None;
+        }
         self.dirty = true;
         cx.notify();
     }
@@ -622,7 +632,7 @@ impl MainView {
     pub fn show_chat_highlight(&mut self, highlight: Option<crate::config::ChatHighlight>, cx: &mut Context<Self>) {
         self.engine.set_chat_highlight(highlight.clone());
         let missing =
-            highlight.is_some() && !self.config.active_scene().sources.iter().any(|s| matches!(s.kind, SourceKind::Chat(_)));
+            highlight.is_some() && !self.edit_scene().sources.iter().any(|s| matches!(s.kind, SourceKind::Chat(_)));
         self.chat_highlight = highlight;
         if missing {
             let selected = self.selected;
@@ -635,12 +645,52 @@ impl MainView {
 
     // ----- cambios -----
 
-    fn sync_edit_scene(&self) {
-        let scene = self.config.active_scene();
+    pub(super) fn edit_scene(&self) -> &Scene {
+        self.config.scene_on(self.editing_canvas())
+    }
+
+    pub(super) fn edit_scene_mut(&mut self) -> &mut Scene {
+        self.config.scene_on_mut(self.editing_canvas())
+    }
+
+    fn scene_bank_canvas(&self) -> Canvas {
+        if self.config.vertical_scenes.is_some() { self.editing_canvas() } else { Canvas::Main }
+    }
+
+    fn scene_banks(&self) -> &'static [Canvas] {
+        if self.config.vertical_scenes.is_some() { &Canvas::ALL } else { &[Canvas::Main] }
+    }
+
+    fn split_scenes(&mut self, cx: &mut Context<Self>) {
+        if !self.config.vertical.enabled || self.config.vertical_scenes.is_some() {
+            return;
+        }
+        self.preview_mouse_up(cx);
+        self.config.split_scenes();
+        let (scenes, active) = self.config.scene_bank(Canvas::Vertical);
+        self.vertical_history = Some(History::new(scenes, active));
+        self.scene_now[1] = active;
+        self.selected = None;
+        self.countdowns_shown = countdowns_shown(&self.config);
+        self.engine.set_scenes(&self.config);
+        self.publish_program(false);
         if self.in_studio_mode() {
-            self.engine.set_studio_scene(Some(scene));
+            self.sync_edit_scene();
+        }
+        self.dirty = true;
+        cx.notify();
+    }
+
+    fn publish_program(&self, animate: bool) {
+        let program = Canvas::ALL.map(|canvas| self.config.program_on(canvas).unwrap_or_else(|| self.config.scene_on(canvas)));
+        self.engine.publish_scenes(program, [false; 2], animate);
+    }
+
+    fn sync_edit_scene(&self) {
+        if self.in_studio_mode() {
+            self.engine.set_studio_scenes(Some(Canvas::ALL.map(|canvas| self.config.scene_on(canvas))));
         } else {
-            self.engine.set_scene(scene);
+            self.publish_program(true);
         }
     }
 
@@ -648,42 +698,62 @@ impl MainView {
         self.config.studio_program.is_some()
     }
 
+    fn studio_pending_on(&self, canvas: Canvas) -> bool {
+        self.config.program_on(canvas).is_some_and(|program| program != self.config.scene_on(canvas))
+    }
+
     fn studio_pending(&self) -> bool {
-        self.config.studio_program.as_ref().is_some_and(|program| program != self.config.active_scene())
+        self.studio_pending_on(self.scene_bank_canvas())
     }
 
     fn apply_studio_scene(&mut self, cx: &mut Context<Self>) {
-        if !self.studio_pending() {
-            return;
-        }
-        self.drag = None;
-        let program = self.engine.program_scene();
-        let vertical = self.config.vertical.enabled;
-        let visible = |source: &Source| source.visible || (vertical && source.layout(Canvas::Vertical).visible);
+        self.apply_studio_scenes(&[self.scene_bank_canvas()], cx);
+    }
+
+    fn apply_studio_scenes(&mut self, canvases: &[Canvas], cx: &mut Context<Self>) {
+        let mut applied = [false; 2];
         let now = now_ms();
-        let preview = self.config.active_scene_mut();
-        for source in preview.sources.iter_mut().filter(|source| visible(source)) {
-            if !program.sources.iter().any(|old| old.id == source.id && visible(old))
-                && let SourceKind::Countdown(countdown) = &mut source.kind
-            {
-                countdown.on_shown(now);
+        for &canvas in canvases {
+            if !self.studio_pending_on(canvas) {
+                continue;
+            }
+            let program = self.engine.program_on(canvas);
+            let shared = self.config.vertical_scenes.is_none() && self.config.vertical.enabled;
+            let visible = |source: &Source| source.layout(canvas).visible || (shared && source.layout(Canvas::Vertical).visible);
+            let preview = self.config.scene_on_mut(canvas);
+            for source in preview.sources.iter_mut().filter(|source| visible(source)) {
+                if !program.sources.iter().any(|old| old.id == source.id && visible(old))
+                    && let SourceKind::Countdown(countdown) = &mut source.kind
+                {
+                    countdown.on_shown(now);
+                }
+            }
+            *self.config.program_on_mut(canvas) = Some(preview.clone());
+            applied[usize::from(canvas == Canvas::Vertical)] = true;
+            if self.config.vertical_scenes.is_none() {
+                applied[1] = true;
             }
         }
-        self.engine.set_studio_scene(Some(preview));
-        self.engine.take_preview(preview);
-        self.config.studio_program = Some(preview.clone());
-        self.dirty = true;
-        cx.notify();
+        if applied.contains(&true) {
+            self.drag = None;
+            self.sync_edit_scene();
+            let program = Canvas::ALL.map(|canvas| self.config.program_on(canvas).unwrap());
+            self.engine.publish_scenes(program, applied, true);
+            self.dirty = true;
+            cx.notify();
+        }
     }
 
     fn toggle_studio_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.in_studio_mode() {
-            self.config.studio_program = Some(self.engine.program_scene().as_ref().clone());
+            for &canvas in self.scene_banks() {
+                *self.config.program_on_mut(canvas) = Some(self.engine.program_on(canvas).as_ref().clone());
+            }
             self.drag = None;
             self.sync_edit_scene();
             self.dirty = true;
             cx.notify();
-        } else if self.studio_pending() {
+        } else if self.scene_banks().iter().any(|&canvas| self.studio_pending_on(canvas)) {
             let answer = window.prompt(
                 PromptLevel::Warning,
                 tr("¿Salir del modo estudio?", "Leave studio mode?"),
@@ -713,25 +783,33 @@ impl MainView {
             return;
         }
         if apply {
-            self.apply_studio_scene(cx);
-        } else if self.studio_pending() {
-            let program = self.engine.program_scene();
-            if let Some(scene) = self.config.scenes.iter_mut().find(|scene| scene.id == program.id) {
-                *scene = program.as_ref().clone();
-            } else {
-                self.config.scenes.push(program.as_ref().clone());
+            self.apply_studio_scenes(self.scene_banks(), cx);
+        } else {
+            for &canvas in self.scene_banks() {
+                if !self.studio_pending_on(canvas) {
+                    continue;
+                }
+                let program = self.engine.program_on(canvas);
+                let (scenes, active) = self.config.scene_bank_mut(canvas);
+                if let Some(scene) = scenes.iter_mut().find(|scene| scene.id == program.id) {
+                    *scene = program.as_ref().clone();
+                } else {
+                    scenes.push(program.as_ref().clone());
+                }
+                *active = program.id;
+                self.selected = None;
+                self.note_scene_switch(canvas);
+                self.record_scene_history(canvas, true);
             }
-            self.config.active_scene = program.id;
-            self.selected = None;
-            self.note_scene_switch();
-            self.countdowns_shown = countdowns_shown(&self.config);
-            self.history.record(&self.config.scenes, self.config.active_scene, true);
-            self.engine.set_scenes(&self.config.scenes);
-            self.dirty = true;
         }
-        self.config.studio_program = None;
+        self.countdowns_shown = countdowns_shown(&self.config);
+        for &canvas in self.scene_banks() {
+            *self.config.program_on_mut(canvas) = None;
+        }
         self.drag = None;
-        self.engine.set_studio_scene(None);
+        self.engine.set_scenes(&self.config);
+        self.engine.set_studio_scenes(None);
+        self.publish_program(false);
         self.dirty = true;
         cx.notify();
     }
@@ -739,14 +817,15 @@ impl MainView {
     /// Tras modificar la escena activa: actualiza el motor, lo apunta en el
     /// historial de deshacer y marca para guardar.
     pub fn scene_changed(&mut self, cx: &mut Context<Self>) {
-        self.note_scene_switch();
+        let canvas = self.scene_bank_canvas();
+        self.note_scene_switch(canvas);
         if self.in_studio_mode() {
             self.countdowns_shown = countdowns_shown(&self.config);
         } else {
             self.countdowns_on_shown();
         }
-        self.history.record(&self.config.scenes, self.config.active_scene, true);
-        self.engine.set_scenes(&self.config.scenes);
+        self.record_scene_history(canvas, true);
+        self.engine.set_scenes(&self.config);
         self.sync_edit_scene();
         self.dirty = true;
         cx.notify();
@@ -764,24 +843,28 @@ impl MainView {
         let displays: Vec<(u32, String)> = ids.iter().map(|&id| (id, ::platform::cg::display_uuid(id))).collect();
         self.displays_seen = ids;
         let mut changed = false;
-        for source in self.config.scenes.iter_mut().flat_map(|s| &mut s.sources) {
+        for source in self.config.all_scenes_mut().flat_map(|s| &mut s.sources) {
             changed |= source.sync_display(&displays);
         }
-        if let Some(program) = &mut self.config.studio_program {
-            let mut program_changed = false;
-            for source in &mut program.sources {
-                program_changed |= source.sync_display(&displays);
-            }
-            if program_changed {
-                self.engine.set_scene(program);
-                changed = true;
+        let mut program_changed = false;
+        for &canvas in self.scene_banks() {
+            if let Some(program) = self.config.program_on_mut(canvas) {
+                for source in &mut program.sources {
+                    program_changed |= source.sync_display(&displays);
+                }
             }
         }
-        if !changed {
+        if program_changed {
+            self.publish_program(false);
+        }
+        if !changed && !program_changed {
             return;
         }
         self.history.patch(|source| source.sync_display(&displays));
-        self.engine.set_scenes(&self.config.scenes);
+        if let Some(history) = &mut self.vertical_history {
+            history.patch(|source| source.sync_display(&displays));
+        }
+        self.engine.set_scenes(&self.config);
         self.sync_edit_scene();
         self.dirty = true;
         cx.notify();
@@ -789,40 +872,59 @@ impl MainView {
 
     // ----- deshacer, rehacer, copiar y pegar -----
 
+    fn edit_history(&self) -> &History {
+        if self.scene_bank_canvas() == Canvas::Vertical {
+            self.vertical_history.as_ref().unwrap()
+        } else {
+            &self.history
+        }
+    }
+
+    fn scene_history_mut(&mut self, canvas: Canvas) -> &mut History {
+        if canvas == Canvas::Vertical { self.vertical_history.as_mut().unwrap() } else { &mut self.history }
+    }
+
+    fn record_scene_history(&mut self, canvas: Canvas, merge: bool) {
+        let (scenes, active) = self.config.scene_bank(canvas);
+        let history = if canvas == Canvas::Vertical { self.vertical_history.as_mut().unwrap() } else { &mut self.history };
+        history.record(scenes, active, merge);
+    }
+
     pub fn can_undo(&self) -> bool {
-        self.history.can_undo()
+        self.edit_history().can_undo()
     }
 
     pub fn can_redo(&self) -> bool {
-        self.history.can_redo()
+        self.edit_history().can_redo()
     }
 
     pub fn undo(&mut self, cx: &mut Context<Self>) {
         self.drag = None;
+        let canvas = self.scene_bank_canvas();
         // Lo que aún no se hubiera registrado (p. ej. un arrastre a medias) es el último paso.
-        self.history.record(&self.config.scenes, self.config.active_scene, false);
-        if let Some(step) = self.history.undo() {
+        self.record_scene_history(canvas, false);
+        if let Some(step) = self.scene_history_mut(canvas).undo() {
             self.restore(step, cx);
         }
     }
 
     pub fn redo(&mut self, cx: &mut Context<Self>) {
         self.drag = None;
-        self.history.record(&self.config.scenes, self.config.active_scene, false);
-        if let Some(step) = self.history.redo() {
+        let canvas = self.scene_bank_canvas();
+        self.record_scene_history(canvas, false);
+        if let Some(step) = self.scene_history_mut(canvas).redo() {
             self.restore(step, cx);
         }
     }
 
     fn restore(&mut self, step: history::Step, cx: &mut Context<Self>) {
-        let mut scenes = step.scenes;
-        history::keep_countdown_state(&mut scenes, &self.config.scenes);
-        let prev = std::mem::replace(&mut self.config.scenes, scenes);
+        let (scenes, active) = self.config.scene_bank_mut(self.editing_canvas());
+        let mut restored = step.scenes;
+        history::keep_countdown_state(&mut restored, scenes);
+        let prev = std::mem::replace(scenes, restored);
+        (*active, self.selected) = history::focus_after(&prev, scenes, (*active, self.selected), step.active_scene);
         // Un paso anterior a activar el lienzo vertical no tiene sus posiciones.
         self.config.ensure_vertical_layouts();
-        let current = (self.config.active_scene, self.selected);
-        (self.config.active_scene, self.selected) =
-            history::focus_after(&prev, &self.config.scenes, current, step.active_scene);
         self.scene_changed(cx);
     }
 
@@ -834,18 +936,18 @@ impl MainView {
     fn copy_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.selected.filter(|_| self.target == EditTarget::Sources) {
             Some(id) => self.copy_source(id, window, cx),
-            None => self.copy_scene(self.config.active_scene, window, cx),
+            None => self.copy_scene(self.edit_scene().id, window, cx),
         }
     }
 
     pub fn copy_scene(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(scene) = self.config.scenes.iter().find(|s| s.id == id) else { return };
+        let Some(scene) = self.config.all_scenes().find(|s| s.id == id) else { return };
         self.set_clip(Clip::Scene(scene.clone()), window, cx);
     }
 
     pub fn copy_source(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         // La fuente completa, con su posición en cada lienzo.
-        let Some(source) = self.config.active_scene().sources.iter().find(|s| s.id == id) else { return };
+        let Some(source) = self.edit_scene().sources.iter().find(|s| s.id == id) else { return };
         self.set_clip(Clip::Source(source.clone()), window, cx);
     }
 
@@ -865,19 +967,20 @@ impl MainView {
     }
 
     fn paste_scene(&mut self, scene: &Scene, cx: &mut Context<Self>) {
-        let copy = clipboard::scene_for(&self.config.scenes, scene);
-        let at = self.config.scenes.iter().position(|s| s.id == self.config.active_scene).map_or(0, |ix| ix + 1);
-        self.config.active_scene = copy.id;
-        self.config.scenes.insert(at.min(self.config.scenes.len()), copy);
+        let (scenes, active) = self.config.scene_bank_mut(self.editing_canvas());
+        let copy = clipboard::scene_for(scenes, scene);
+        let at = scenes.iter().position(|s| s.id == *active).map_or(0, |ix| ix + 1);
+        *active = copy.id;
+        scenes.insert(at, copy);
         self.selected = None;
         self.target = EditTarget::Scenes;
         self.scene_changed(cx);
     }
 
     fn paste_source(&mut self, source: &Source, cx: &mut Context<Self>) {
-        let copy = clipboard::source_for(self.config.active_scene(), source);
+        let copy = clipboard::source_for(self.edit_scene(), source);
         self.selected = Some(copy.id);
-        self.config.active_scene_mut().sources.push(copy);
+        self.edit_scene_mut().sources.push(copy);
         self.target = EditTarget::Sources;
         self.scene_changed(cx);
     }
@@ -944,17 +1047,36 @@ impl MainView {
     // ----- escenas -----
 
     fn select_scene(&mut self, id: u64, cx: &mut Context<Self>) {
-        if self.config.active_scene != id {
-            self.config.active_scene = id;
+        let (scenes, active) = self.config.scene_bank_mut(self.editing_canvas());
+        if *active != id && scenes.iter().any(|scene| scene.id == id) {
+            *active = id;
             self.selected = None;
+            self.drag = None;
             self.scene_changed(cx);
         }
     }
 
+    /// Abre el lienzo al que pertenece una escena elegida por un control externo.
+    fn focus_scene_by_id(&mut self, id: u64, cx: &mut Context<Self>) -> bool {
+        let canvas = if self.config.scenes.iter().any(|scene| scene.id == id) {
+            if self.config.vertical_scenes.is_some() { Canvas::Main } else { self.editing_canvas() }
+        } else if self.config.vertical.enabled && self.config.scene_bank(Canvas::Vertical).0.iter().any(|scene| scene.id == id) {
+            Canvas::Vertical
+        } else {
+            return false;
+        };
+        if !self.shown_canvases().contains(&canvas) {
+            self.toggle_canvas_shown(canvas, cx);
+        }
+        self.set_editing(canvas, cx);
+        self.select_scene(id, cx);
+        true
+    }
+
     /// La siguiente de la lista (o la anterior, con `step` -1), dando la vuelta.
     pub(super) fn step_scene(&mut self, step: isize, cx: &mut Context<Self>) {
-        let scenes = &self.config.scenes;
-        let current = scenes.iter().position(|s| s.id == self.config.active_scene);
+        let (scenes, active) = self.config.scene_bank(self.editing_canvas());
+        let current = scenes.iter().position(|s| s.id == active);
         if let Some(i) = current {
             let next = (i as isize + step).rem_euclid(scenes.len() as isize) as usize;
             self.select_scene(scenes[next].id, cx);
@@ -963,18 +1085,20 @@ impl MainView {
 
     /// Apunta qué escena había antes si la activa ha cambiado (por cualquier
     /// camino: clic, atajo, deshacer, borrar…).
-    fn note_scene_switch(&mut self) {
-        if self.config.active_scene != self.scene_now {
-            self.scene_before = Some(self.scene_now);
-            self.scene_now = self.config.active_scene;
+    fn note_scene_switch(&mut self, canvas: Canvas) {
+        let i = usize::from(canvas == Canvas::Vertical);
+        let active = self.config.scene_on(canvas).id;
+        if active != self.scene_now[i] {
+            self.scene_before[i] = Some(self.scene_now[i]);
+            self.scene_now[i] = active;
         }
     }
 
     /// Vuelve a la escena que estaba antes; otra vez, a la de ahora.
     pub(super) fn last_scene(&mut self, cx: &mut Context<Self>) {
-        self.note_scene_switch();
-        let before = self.scene_before.filter(|id| self.config.scenes.iter().any(|s| s.id == *id));
-        if let Some(id) = before {
+        let canvas = self.scene_bank_canvas();
+        self.note_scene_switch(canvas);
+        if let Some(id) = self.scene_before[usize::from(canvas == Canvas::Vertical)] {
             self.select_scene(id, cx);
         }
     }
@@ -982,9 +1106,7 @@ impl MainView {
     /// Inicia las cuentas atrás de la escena activa o, si alguna corre, las pausa.
     fn toggle_countdowns(&mut self, cx: &mut Context<Self>) {
         let now = now_ms();
-        let countdowns: Vec<(u64, bool)> = self
-            .config
-            .active_scene()
+        let countdowns: Vec<(u64, bool)> = self.edit_scene()
             .sources
             .iter()
             .filter_map(|s| match &s.kind {
@@ -1006,9 +1128,7 @@ impl MainView {
             MouseAction::PreviousScene => self.step_scene(-1, cx),
             MouseAction::LastScene => self.last_scene(cx),
             MouseAction::Scene(id) => {
-                if self.config.scenes.iter().any(|s| s.id == id) {
-                    self.select_scene(id, cx);
-                }
+                self.focus_scene_by_id(id, cx);
             }
             MouseAction::ToggleMic => {
                 self.config.audio.mic_muted = !self.config.audio.mic_muted;
@@ -1106,15 +1226,20 @@ impl MainView {
 
     /// Atajos ⌘1…⌘9.
     fn select_scene_index(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(id) = self.config.scenes.get(index).map(|s| s.id) {
+        if let Some(id) = self.config.scene_bank(self.editing_canvas()).0.get(index).map(|s| s.id) {
             self.select_scene(id, cx);
         }
     }
 
     pub fn add_scene(&mut self, cx: &mut Context<Self>) {
-        let scene = Scene::new(trf!("Escena {}", "Scene {}", self.config.scenes.len() + 1));
-        self.config.active_scene = scene.id;
-        self.config.scenes.push(scene);
+        let count = self.config.scene_bank(self.editing_canvas()).0.len();
+        self.insert_scene(Scene::new(trf!("Escena {}", "Scene {}", count + 1)), cx);
+    }
+
+    fn insert_scene(&mut self, scene: Scene, cx: &mut Context<Self>) {
+        let (scenes, active) = self.config.scene_bank_mut(self.editing_canvas());
+        *active = scene.id;
+        scenes.push(scene);
         self.selected = None;
         self.scene_changed(cx);
     }
@@ -1122,55 +1247,48 @@ impl MainView {
     pub(super) fn use_overlay(&mut self, overlay: &crate::overlays::Overlay, new_scene: bool, cx: &mut Context<Self>) {
         let sizes = [self.config.canvas_size(Canvas::Main), self.config.canvas_size(Canvas::Vertical)];
         if new_scene {
-            let name = clipboard::unique_name(&overlay.name, |name| self.config.scenes.iter().any(|scene| scene.name == name));
+            let (scenes, _) = self.config.scene_bank(self.editing_canvas());
+            let name = clipboard::unique_name(&overlay.name, |name| scenes.iter().any(|scene| scene.name == name));
             let mut scene = Scene::new(name);
             overlay.insert_layers(&mut scene, sizes);
-            self.config.active_scene = scene.id;
-            self.config.scenes.push(scene);
+            self.insert_scene(scene, cx);
         } else {
-            overlay.insert_layers(self.config.active_scene_mut(), sizes);
+            overlay.insert_layers(self.edit_scene_mut(), sizes);
+            self.selected = None;
+            self.scene_changed(cx);
         }
-        self.selected = None;
-        self.scene_changed(cx);
     }
 
     fn duplicate_scene(&mut self, cx: &mut Context<Self>) {
-        let mut copy = self.config.active_scene().clone();
+        let mut copy = self.edit_scene().clone();
         copy.id = crate::config::new_id();
         copy.name = trf!("{} (copia)", "{} (copy)", copy.name);
         for source in &mut copy.sources {
             source.id = crate::config::new_id();
         }
-        self.config.active_scene = copy.id;
-        self.config.scenes.push(copy);
-        self.selected = None;
-        self.scene_changed(cx);
+        self.insert_scene(copy, cx);
     }
 
     fn delete_scene(&mut self, cx: &mut Context<Self>) {
-        if self.config.scenes.len() <= 1 {
+        let (scenes, active) = self.config.scene_bank_mut(self.editing_canvas());
+        if scenes.len() <= 1 {
             return;
         }
-        let id = self.config.active_scene;
-        if let Some(ix) = self.config.scenes.iter().position(|s| s.id == id) {
-            self.config.scenes.remove(ix);
-        }
-        if let Some(first) = self.config.scenes.first() {
-            self.config.active_scene = first.id;
-        }
+        scenes.retain(|scene| scene.id != *active);
+        *active = scenes[0].id;
         self.selected = None;
         self.scene_changed(cx);
     }
 
     #[cfg(test)]
     pub fn rename_scene(&mut self, name: String, cx: &mut Context<Self>) {
-        self.rename_scene_by_id(self.config.active_scene, name, cx);
+        self.rename_scene_by_id(self.edit_scene().id, name, cx);
     }
 
     pub fn rename_scene_by_id(&mut self, scene_id: u64, name: String, cx: &mut Context<Self>) {
         let name = name.trim();
         if !name.is_empty()
-            && let Some(scene) = self.config.scenes.iter_mut().find(|s| s.id == scene_id)
+            && let Some(scene) = self.config.scene_bank_mut(self.editing_canvas()).0.iter_mut().find(|s| s.id == scene_id)
         {
             scene.name = name.to_string();
             self.scene_changed(cx);
@@ -1183,12 +1301,12 @@ impl MainView {
     /// visibilidad de ese lienzo).
     pub fn source(&self, id: u64) -> Option<Source> {
         let canvas = self.editing_canvas();
-        self.config.active_scene().sources.iter().find(|s| s.id == id).map(|s| s.view(canvas))
+        self.edit_scene().sources.iter().find(|s| s.id == id).map(|s| s.view(canvas))
     }
 
     /// La fuente tal como está guardada (posición del lienzo principal).
     pub fn source_mut(&mut self, id: u64) -> Option<&mut Source> {
-        self.config.active_scene_mut().sources.iter_mut().find(|s| s.id == id)
+        self.edit_scene_mut().sources.iter_mut().find(|s| s.id == id)
     }
 
     /// Edita la fuente tal como está en el lienzo que se edita: los cambios de
@@ -1207,7 +1325,7 @@ impl MainView {
 
     /// Vuelve a abrir la captura de una fuente (p. ej. recargar una página web).
     pub fn reload_source(&mut self, id: u64) {
-        if let Some(source) = self.config.active_scene().sources.iter().find(|s| s.id == id) {
+        if let Some(source) = self.edit_scene().sources.iter().find(|s| s.id == id) {
             self.engine.restart_capture(&source.kind);
         }
     }
@@ -1215,7 +1333,7 @@ impl MainView {
     pub fn add_source(&mut self, name: String, kind: SourceKind, cx: &mut Context<Self>) -> u64 {
         let source = self.config.new_source(name, kind);
         let id = source.id;
-        self.config.active_scene_mut().sources.push(source);
+        self.edit_scene_mut().sources.push(source);
         self.selected = Some(id);
         self.scene_changed(cx);
         id
@@ -1223,7 +1341,7 @@ impl MainView {
 
     fn delete_selected(&mut self, cx: &mut Context<Self>) {
         if let Some(id) = self.selected.take() {
-            self.config.active_scene_mut().sources.retain(|s| s.id != id);
+            self.edit_scene_mut().sources.retain(|s| s.id != id);
             self.scene_changed(cx);
         }
     }
@@ -1232,14 +1350,14 @@ impl MainView {
     /// Suelta la fuente arrastrada `id` en el sitio de `onto` en la lista.
     fn drop_source(&mut self, id: u64, onto: u64, cx: &mut Context<Self>) {
         self.focus_source(id, cx);
-        if self.config.active_scene_mut().move_source(id, onto) {
+        if self.edit_scene_mut().move_source(id, onto) {
             self.scene_changed(cx);
         }
     }
 
     fn reorder_selected(&mut self, delta: i32, cx: &mut Context<Self>) {
         let Some(id) = self.selected else { return };
-        let sources = &mut self.config.active_scene_mut().sources;
+        let sources = &mut self.edit_scene_mut().sources;
         let Some(ix) = sources.iter().position(|s| s.id == id) else { return };
         let target = ix as i32 + delta;
         if target < 0 || target >= sources.len() as i32 {
@@ -1374,10 +1492,12 @@ impl MainView {
     /// pegadas no cuentan: antes no existían.
     fn countdowns_on_shown(&mut self) {
         let now = now_ms();
-        for source in &mut self.config.active_scene_mut().sources {
-            if let SourceKind::Countdown(c) = &mut source.kind
-                && source.visible
-                && self.countdowns_shown.get(&source.id) == Some(&false)
+        let canvas = self.scene_bank_canvas();
+        let previous = &self.countdowns_shown;
+        for source in &mut self.config.scene_on_mut(canvas).sources {
+            if source.layout(canvas).visible
+                && previous.get(&source.id) == Some(&false)
+                && let SourceKind::Countdown(c) = &mut source.kind
             {
                 c.on_shown(now);
             }
@@ -1450,7 +1570,7 @@ impl MainView {
         }
         // 2) Fuente bajo el cursor, de delante hacia atrás.
         let canvas = self.editing_canvas();
-        let hit = self.config.active_scene().sources.iter().rev().find_map(|source| {
+        let hit = self.edit_scene().sources.iter().rev().find_map(|source| {
             let l = source.layout(canvas);
             (l.visible && pos.0 >= l.x && pos.0 <= l.x + l.w && pos.1 >= l.y && pos.1 <= l.y + l.h)
                 .then_some((source.id, source.locked, (l.x, l.y, l.w, l.h), l.crop))
@@ -1532,7 +1652,7 @@ impl MainView {
     fn preview_mouse_up(&mut self, cx: &mut Context<Self>) {
         if self.drag.take().is_some() {
             // Cada arrastre es un paso propio de deshacer.
-            self.history.record(&self.config.scenes, self.config.active_scene, false);
+            self.record_scene_history(self.scene_bank_canvas(), false);
             self.dirty = true;
             cx.notify();
         }
@@ -1634,9 +1754,17 @@ impl MainView {
     /// señal, fuentes en negro o sin imagen y destinos activos sin clave.
     pub fn preflight(&self) -> Vec<String> {
         let mic_live = self.engine.mixer().mic.is_live();
-        let program = self.engine.program_scene();
-        let health = self.engine.frame_health(&program);
-        preflight_scene(&self.config, &program, mic_live, &health)
+        let canvases = Canvas::ALL.into_iter().filter(|&canvas| canvas == Canvas::Main || self.config.vertical.enabled);
+        let programs: Vec<_> = canvases.map(|canvas| {
+            let scene = self.engine.program_on(canvas);
+            let health = self.engine.frame_health(&scene, canvas);
+            (scene, health)
+        }).collect();
+        let mut seen = std::collections::HashSet::new();
+        let sources = programs.iter().flat_map(|(scene, health)| {
+            health.iter().filter_map(|(id, state)| scene.sources.iter().find(|source| source.id == *id).map(|source| (source, state)))
+        }).filter(|(source, _)| seen.insert(source.id));
+        preflight_sources(&self.config, mic_live, sources)
     }
 
     pub fn toggle_record(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2237,7 +2365,7 @@ impl Render for TopBar {
                     .child(super::brand_logo(22.))
                     .child(div().font_bold().text_sm().child("Flive"))
                     .child(div().text_color(theme.muted_foreground).text_xs().child("/"))
-                    .child(div().text_sm().text_color(theme.muted_foreground).child(m.config.active_scene().name.clone())),
+                    .child(div().text_sm().text_color(theme.muted_foreground).child(m.edit_scene().name.clone())),
             )
             .child(
                 h_flex()
@@ -2569,7 +2697,7 @@ impl PreviewView {
         let mut marks = Vec::new();
         for (canvas, rect) in self.rects(cx) {
             let k = f32::from(rect.size.width) / m.config.canvas_size(canvas).0.max(1) as f32;
-            for source in m.config.active_scene().sources.iter().filter(|s| s.kind.twitch_only()) {
+            for source in m.config.scene_on(canvas).sources.iter().filter(|s| s.kind.twitch_only()) {
                 let layout = source.layout(canvas);
                 if !layout.visible || layout.w < 1. || layout.h < 1. {
                     continue;
@@ -2648,11 +2776,11 @@ impl Render for PreviewView {
         let editing = m.editing_canvas();
         let canvas_size = m.config.canvas_size(editing);
         let canvases = m.shown_canvas_sizes();
-        let selection = m.selected.and_then(|id| m.config.active_scene().sources.iter().find(|s| s.id == id)).map(|source| {
+        let selection = m.selected.and_then(|id| m.edit_scene().sources.iter().find(|s| s.id == id)).map(|source| {
             let layout = source.layout(editing);
             ((layout.x, layout.y, layout.w, layout.h), layout.crop, source.locked)
         });
-        let empty = m.config.active_scene().sources.is_empty();
+        let empty = canvases.iter().all(|(canvas, _)| m.config.scene_on(*canvas).sources.is_empty());
         self.engine.preview_seen();
         let studio = m.in_studio_mode();
         let frames: ArrayVec<(Canvas, crate::engine::sys::PixelBuffer), 2> = canvases.iter().filter_map(|(canvas, _)| {
@@ -2813,7 +2941,7 @@ impl Render for PreviewView {
             return editor.into_any_element();
         }
 
-        let program = self.engine.program_scene();
+        let program = self.engine.program_on(editing);
         let program_canvases = m.shown_canvas_sizes();
         let program_frames: ArrayVec<_, 2> = program_canvases.iter().filter_map(|(canvas, _)| {
             Some((*canvas, self.engine.preview_frame(*canvas)?))
@@ -2834,7 +2962,7 @@ impl Render for PreviewView {
                 v_flex()
                     .flex_1().min_w_0().h_full()
                     .child(
-                        panel_header(tr("Vista previa", "Preview"), m.config.active_scene().name.clone(), foreground)
+                        panel_header(tr("Vista previa", "Preview"), m.edit_scene().name.clone(), foreground)
                             .child(Button::new("studio-apply")
                                 .debug_selector(|| "studio-apply".into())
                                 .primary().small().flex_none()
@@ -3339,10 +3467,12 @@ fn source_menu(menu: PopupMenu, main: &WeakEntity<MainView>, id: u64, can_paste:
 /// Problemas que conviene revisar antes de emitir (vacío: todo en orden).
 #[cfg(test)]
 pub fn preflight_problems(config: &Config, mic_live: bool, health: &[(u64, FrameHealth)]) -> Vec<String> {
-    preflight_scene(config, config.active_scene(), mic_live, health)
+    let sources = health.iter().filter_map(|(id, state)| config.active_scene().sources.iter()
+        .find(|source| source.id == *id).map(|source| (source, state)));
+    preflight_sources(config, mic_live, sources)
 }
 
-fn preflight_scene(config: &Config, scene: &Scene, mic_live: bool, health: &[(u64, FrameHealth)]) -> Vec<String> {
+fn preflight_sources<'a>(config: &Config, mic_live: bool, sources: impl Iterator<Item = (&'a Source, &'a FrameHealth)>) -> Vec<String> {
     let mut problems = Vec::new();
     let audio = &config.audio;
     if audio.mic_enabled && audio.mic_muted {
@@ -3356,8 +3486,7 @@ fn preflight_scene(config: &Config, scene: &Scene, mic_live: bool, health: &[(u6
             .into(),
         );
     }
-    for (id, state) in health {
-        let Some(source) = scene.sources.iter().find(|s| s.id == *id) else { continue };
+    for (source, state) in sources {
         match state {
             FrameHealth::Missing => problems.push(trf!(
                 "«{}» no muestra imagen: revisa el permiso, el dispositivo o la ventana capturada.",
@@ -3411,18 +3540,14 @@ pub fn format_count(n: u64) -> String {
 
 /// Cada cuenta atrás de todas las escenas y si se ve (visible en la escena activa).
 fn countdowns_shown(config: &Config) -> HashMap<u64, bool> {
-    config
-        .scenes
-        .iter()
-        .flat_map(|scene| {
-            let active = scene.id == config.active_scene;
-            scene
-                .sources
-                .iter()
-                .filter(|s| matches!(s.kind, SourceKind::Countdown(_)))
-                .map(move |s| (s.id, active && s.visible))
+    let canvases: &[Canvas] = if config.vertical_scenes.is_some() { &Canvas::ALL } else { &[Canvas::Main] };
+    canvases.iter().flat_map(|&canvas| {
+        let (scenes, active) = config.scene_bank(canvas);
+        scenes.iter().flat_map(move |scene| {
+            scene.sources.iter().filter(|s| matches!(s.kind, SourceKind::Countdown(_)))
+                .map(move |s| (s.id, scene.id == active && s.layout(canvas).visible))
         })
-        .collect()
+    }).collect()
 }
 
 /// Lo que influye en el tamaño de la caja de una cuenta atrás (no los colores).
@@ -3471,6 +3596,8 @@ impl Dock {
     fn scenes_panel(&self, m: &MainView, cx: &App) -> Div {
         let main = &self.main;
         let theme = cx.theme();
+        let (scenes, active_scene) = m.config.scene_bank(m.editing_canvas());
+        let can_delete = scenes.len() > 1;
         let actions = h_flex()
             .gap_0p5()
             .child(tool("scene-add", IconName::Plus, tr("Nueva escena", "New scene")).on_click(on(main, |m, _: &ClickEvent, _, cx| m.add_scene(cx))))
@@ -3481,13 +3608,12 @@ impl Dock {
             )
             .child(
                 tool("scene-del", IconName::Delete, tr("Eliminar escena", "Delete scene"))
-                    .disabled(m.config.scenes.len() <= 1)
+                    .disabled(!can_delete)
                     .on_click(on(main, |m, _: &ClickEvent, _, cx| m.delete_scene(cx))),
             );
         let can_paste = m.has_clip();
-        let can_delete = m.config.scenes.len() > 1;
-        let rows = m.config.scenes.iter().enumerate().map(|(ix, scene)| {
-            let active = scene.id == m.config.active_scene;
+        let rows = scenes.iter().enumerate().map(|(ix, scene)| {
+            let active = scene.id == active_scene;
             let id = scene.id;
             h_flex()
                 .id(("scene", ix))
@@ -3515,8 +3641,31 @@ impl Dock {
                     move |menu, _, _| scene_menu(menu, &weak, id, can_paste, can_delete)
                 })
         });
-        let list = v_flex().size_full().p_1().gap_0p5().overflow_y_scrollbar().children(rows);
-        let body = div().id("scenes-list").size_full().child(list).context_menu({
+        let list = v_flex().flex_1().min_h_0().p_1().gap_0p5().overflow_y_scrollbar().children(rows);
+        let controls = m.config.vertical.enabled.then(|| {
+            if m.config.vertical_scenes.is_none() {
+                return h_flex().p_1().child(
+                    Button::new("split-scenes").outline().small().w_full()
+                        .debug_selector(|| "split-scenes".into())
+                        .label(tr("Separar escenas", "Separate scenes"))
+                        .tooltip(tr("Copia las escenas al lienzo vertical para editarlas por separado", "Copy the scenes to the vertical canvas for independent editing"))
+                        .on_click(on(main, |m, _: &ClickEvent, _, cx| m.split_scenes(cx))),
+                );
+            }
+            h_flex().p_1().gap_1().children(Canvas::ALL.map(|canvas| {
+                let button = Button::new(("edit-scene-canvas", usize::from(canvas == Canvas::Vertical)))
+                    .debug_selector(move || format!("edit-scene-{}", canvas.label()).into())
+                    .small().flex_1().label(canvas.label())
+                    .on_click(on(main, move |m, _: &ClickEvent, _, cx| {
+                        if !m.shown_canvases().contains(&canvas) {
+                            m.toggle_canvas_shown(canvas, cx);
+                        }
+                        m.set_editing(canvas, cx);
+                    }));
+                if m.editing_canvas() == canvas { button.primary() } else { button.outline() }
+            }))
+        });
+        let body = v_flex().id("scenes-list").size_full().children(controls).child(list).context_menu({
             let weak = main.downgrade();
             move |menu, _, _| {
                 menu.item(menu_item(&weak, tr("Nueva escena", "New scene"), |m, _, cx| m.add_scene(cx)))
@@ -3586,7 +3735,7 @@ impl Dock {
         // La lista muestra primero la fuente que queda delante.
         let now = now_ms();
         let editing = m.editing_canvas();
-        let rows = m.config.active_scene().sources.iter().rev().enumerate().map(|(ix, source)| {
+        let rows = m.edit_scene().sources.iter().rev().enumerate().map(|(ix, source)| {
             let id = source.id;
             let banner = matches!(source.kind, SourceKind::Banner(_));
             let selected = m.selected == Some(id);

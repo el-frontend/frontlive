@@ -1191,7 +1191,16 @@ impl SettingsView {
         let m = main.read(cx);
         let bindings = m.config.mouse_buttons.clone();
         let learning = m.mouse_learning;
-        let scenes: Vec<(u64, String)> = m.config.scenes.iter().map(|s| (s.id, s.name.clone())).collect();
+        let separate = m.config.vertical_scenes.is_some();
+        let scenes: Vec<(u64, String)> = Canvas::ALL.into_iter()
+            .filter(|&canvas| canvas == Canvas::Main || (separate && m.config.vertical.enabled))
+            .flat_map(|canvas| {
+                m.config.scene_bank(canvas).0.iter().map(move |scene| {
+                    let name = if separate { format!("{} · {}", canvas.label(), scene.name) } else { scene.name.clone() };
+                    (scene.id, name)
+                })
+            })
+            .collect();
         let cx: &App = cx;
         let theme = cx.theme();
         let rows = bindings.iter().map(|binding| {

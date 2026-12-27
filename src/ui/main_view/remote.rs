@@ -58,10 +58,8 @@ impl MainView {
 
     fn remote_status(&self) -> Value {
         let audio = &self.config.audio;
-        let scenes: Vec<_> = self.config.scenes.iter().map(|s| json!({"id":s.id,"name":s.name})).collect();
-        let banners: Vec<_> = self
-            .config
-            .active_scene()
+        let scenes: Vec<_> = self.config.scene_bank(self.editing_canvas()).0.iter().map(|s| json!({"id":s.id,"name":s.name})).collect();
+        let banners: Vec<_> = self.edit_scene()
             .sources
             .iter()
             .filter_map(|source| {
@@ -79,7 +77,7 @@ impl MainView {
             "recording":self.engine.is_recording(),"recording_vertical":self.stats.recording_vertical,
             "streaming":self.engine.is_streaming(),
             "studio":self.in_studio_mode(),"pending":self.studio_pending(),
-            "active_scene_id":self.config.active_scene,"program_scene_id":self.engine.program_scene().id,
+            "active_scene_id":self.edit_scene().id,"program_scene_id":self.engine.program_on(self.editing_canvas()).id,
             "scenes":scenes,"banners":banners,
             "mic":{"enabled":audio.mic_enabled,"muted":audio.mic_muted,"volume":audio.mic_volume},
             "system":{"enabled":audio.system_enabled,"muted":audio.system_muted,"volume":audio.system_volume}
@@ -104,18 +102,17 @@ impl MainView {
                 Ok(json!({"recording":recording}))
             }
             Tool::SelectScene { scene_id } => {
-                if !self.config.scenes.iter().any(|scene| scene.id == scene_id) {
+                if !self.focus_scene_by_id(scene_id, cx) {
                     return Err("Unknown scene");
                 }
-                self.select_scene(scene_id, cx);
                 Ok(json!({"active_scene_id":scene_id,"preview_only":self.in_studio_mode()}))
             }
             Tool::ApplyPreview { scene_id } => {
-                if !self.in_studio_mode() || self.config.active_scene != scene_id {
+                if !self.in_studio_mode() || self.edit_scene().id != scene_id {
                     return Err("Not in studio mode or preview changed");
                 }
                 self.apply_studio_scene(cx);
-                Ok(json!({"program_scene_id":self.engine.program_scene().id}))
+                Ok(json!({"program_scene_id":self.engine.program_on(self.editing_canvas()).id}))
             }
             Tool::SetAudio { channel, muted, volume } => {
                 if muted.is_none() && volume.is_none() || volume.is_some_and(|v| !(0.0..=1.5).contains(&v)) {
@@ -165,7 +162,7 @@ impl MainView {
                 Ok(json!({"queued":true}))
             }
             Tool::CreateBanner { scene_id, format, text, subtitle, visible } => {
-                if scene_id != self.config.active_scene {
+                if scene_id != self.edit_scene().id {
                     return Err("Active scene changed");
                 }
                 let format = match format {
@@ -173,7 +170,7 @@ impl MainView {
                     Format::Ticker => BannerFormat::Ticker,
                     Format::LowerThird => BannerFormat::LowerThird,
                 };
-                let scene = self.config.active_scene();
+                let scene = self.edit_scene();
                 if scene.sources.iter().filter(|s| matches!(s.kind, SourceKind::Banner(_))).count() >= 64 {
                     return Err("Banner limit reached. Reuse a banner with set_banner.");
                 }
@@ -182,12 +179,12 @@ impl MainView {
                 let mut source = self.config.new_source(name, SourceKind::Banner(banner));
                 crate::ui::overlays::set_banner_visible(&mut source, visible);
                 let id = source.id;
-                self.config.active_scene_mut().sources.push(source);
+                self.edit_scene_mut().sources.push(source);
                 self.scene_changed(cx);
                 Ok(json!({"banner_id":id,"visible":visible,"preview_only":self.in_studio_mode()}))
             }
             Tool::SetBanner { scene_id, banner_id, visible, text, subtitle } => {
-                if scene_id != self.config.active_scene {
+                if scene_id != self.edit_scene().id {
                     return Err("Active scene changed");
                 }
                 let source = self.source_mut(banner_id).ok_or("Unknown banner")?;

@@ -326,8 +326,8 @@ fn pick_device(m: &mut MainView, kind: NewSource, found: Devices, window: &mut W
 }
 
 pub fn rename_scene(m: &mut MainView, window: &mut Window, cx: &mut Context<MainView>) {
-    let scene_id = m.config.active_scene().id;
-    let current = m.config.active_scene().name.clone();
+    let scene_id = m.edit_scene().id;
+    let current = m.edit_scene().name.clone();
     let input = cx.new(|cx| InputState::new(window, cx).default_value(current).placeholder(tr("Nombre de la escena", "Scene name")));
     let main = cx.entity().downgrade();
     input.update(cx, |state, cx| state.focus(window, cx));

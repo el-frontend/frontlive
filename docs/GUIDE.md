@@ -10,11 +10,15 @@ Visit the [official website](https://flive.elfrontend.com/) to get Flive for Mac
 
 macOS asks for camera, microphone and screen recording permission the first time each one is used.
 
+## Scenes for horizontal and vertical
+
+Enable the vertical canvas in **Settings → Video** and click **Separate scenes** in the Scenes panel. Flive copies the existing scenes with their vertical layouts. Use **Horizontal** and **Vertical** in that panel to switch between the two scene lists. Each canvas remembers its active scene and lets you add, edit, or remove its own sources.
+
 ## Studio mode
 
 Turn on **Studio mode** in the top bar. Select a scene, arrange its sources or add an overlay in **Preview**. **Program** shows the applied scene used for streaming and recording. Edits stay in Preview even when you edit the same scene that is in Program.
 
-Click **Apply changes** to send the preview to Program on both canvases with the transition selected in **Controls**. Preview stays on that scene so you can keep editing. If you leave Studio mode with a different preview, you can apply it or return to Program. Returning restores the Program scene as it was applied, while edits to other scenes stay in the scene list.
+Click **Apply changes** to send the preview to Program with the transition selected in **Controls**. With separate scene lists, this applies the canvas you are editing. Shared scenes apply to both canvases. Preview stays on that scene so you can keep editing. If you leave Studio mode with a different preview, you can apply it or return to Program. Returning restores the Program scene as it was applied, while edits to other scenes stay in the scene list.
 
 ## MCP remote control
 
@@ -108,7 +112,7 @@ The manual crop limits what can appear. Moving to another monitor holds the last
 
 - **Effects** for any source with an image: rounded or circular mask, border, shadow and **background removal** for cameras (no green screen).
 - **Scenes** switch with a cut, fade or fade through black, from 150 ms to 1.5 s.
-- **Browser source**: any `http(s)` URL or local HTML file, with a transparent background and custom CSS, at 10–60 fps. It only runs while visible in some scene. Page audio is not captured.
+- **Browser source**: any `http(s)` URL or local HTML file, with a transparent background and custom CSS, at 10–60 fps. In **Properties → Page**, set a narrow width such as `390 × 844` for a responsive mobile layout. The source uses macOS WebKit and has no mobile device emulation. It only runs while visible in some scene. Page audio is not captured.
 - **Screen captures leave out macOS notifications** (banners and Notification Center), so a private message never shows up on stream or in a recording. You still see them. Turn it off in Settings → General.
 
 ## Recording

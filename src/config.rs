@@ -1722,6 +1722,14 @@ impl Scene {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VerticalScenes {
+    pub scenes: Vec<Scene>,
+    pub active: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub studio_program: Option<Scene>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub video: VideoSettings,
@@ -1736,6 +1744,8 @@ pub struct Config {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub overlays: Vec<crate::overlays::Overlay>,
     pub active_scene: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vertical_scenes: Option<VerticalScenes>,
     /// Escena aplicada a la salida. En modo estudio, la escena activa sigue siendo el borrador.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub studio_program: Option<Scene>,
@@ -1853,6 +1863,7 @@ impl Default for Config {
             scenes: vec![scene],
             overlays: Vec::new(),
             active_scene,
+            vertical_scenes: None,
             studio_program: None,
             ui: UiSettings::default(),
             twitch: None,
@@ -1974,6 +1985,7 @@ impl Config {
             .scenes
             .iter()
             .chain(&self.studio_program)
+            .chain(self.vertical_scenes.iter().flat_map(|bank| bank.scenes.iter().chain(&bank.studio_program)))
             .flat_map(|s| std::iter::once(s.id).chain(s.sources.iter().map(|x| x.id)))
             .chain(self.destinations.iter().map(|d| d.id))
             .max()
@@ -1989,8 +2001,15 @@ impl Config {
             }
         }
         let mut program_ids = std::collections::HashSet::new();
-        for (scene, published) in self.scenes.iter_mut().map(|scene| (scene, false))
-            .chain(self.studio_program.iter_mut().map(|scene| (scene, true)))
+        let (vertical_scenes, vertical_program) = self.vertical_scenes.as_mut()
+            .map(|bank| (Some(&mut bank.scenes), bank.studio_program.as_mut()))
+            .unwrap_or((None, None));
+        for (scene, published) in self.scenes.iter_mut()
+            .chain(vertical_scenes.into_iter().flatten())
+            .map(|scene| (scene, false))
+            .chain(self.studio_program.iter_mut()
+                .chain(vertical_program)
+                .map(|scene| (scene, true)))
         {
             let seen_ids = if published { &mut program_ids } else { &mut seen_ids };
             if scene.id == 0 || !seen_ids.insert(scene.id) {
@@ -2056,6 +2075,19 @@ impl Config {
         if !self.scenes.iter().any(|s| s.id == self.active_scene) {
             self.active_scene = self.scenes[0].id;
         }
+        if let Some(bank) = &mut self.vertical_scenes {
+            if bank.scenes.is_empty() {
+                bank.scenes.push(Scene::new(tr("Escena", "Scene")));
+            }
+            if !bank.scenes.iter().any(|scene| scene.id == bank.active) {
+                bank.active = bank.scenes[0].id;
+            }
+            bank.studio_program = self.studio_program.as_ref().map(|_| {
+                bank.studio_program.take().unwrap_or_else(|| {
+                    bank.scenes.iter().find(|scene| scene.id == bank.active).unwrap().clone()
+                })
+            });
+        }
         self.ensure_vertical_layouts();
         self.update_chat_defaults();
     }
@@ -2098,14 +2130,86 @@ impl Config {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn active_scene(&self) -> &Scene {
-        self.scenes.iter().find(|s| s.id == self.active_scene).unwrap_or(&self.scenes[0])
+        self.scene_on(Canvas::Main)
     }
 
+    #[cfg(test)]
     pub fn active_scene_mut(&mut self) -> &mut Scene {
-        let id = self.active_scene;
-        let idx = self.scenes.iter().position(|s| s.id == id).unwrap_or(0);
-        &mut self.scenes[idx]
+        self.scene_on_mut(Canvas::Main)
+    }
+
+    pub fn scene_bank(&self, canvas: Canvas) -> (&[Scene], u64) {
+        match (canvas, &self.vertical_scenes) {
+            (Canvas::Vertical, Some(bank)) => (&bank.scenes, bank.active),
+            _ => (&self.scenes, self.active_scene),
+        }
+    }
+
+    pub fn scene_bank_mut(&mut self, canvas: Canvas) -> (&mut Vec<Scene>, &mut u64) {
+        match (canvas, &mut self.vertical_scenes) {
+            (Canvas::Vertical, Some(bank)) => (&mut bank.scenes, &mut bank.active),
+            _ => (&mut self.scenes, &mut self.active_scene),
+        }
+    }
+
+    pub fn scene_on(&self, canvas: Canvas) -> &Scene {
+        let (scenes, active) = self.scene_bank(canvas);
+        scenes.iter().find(|s| s.id == active).unwrap_or(&scenes[0])
+    }
+
+    pub fn scene_on_mut(&mut self, canvas: Canvas) -> &mut Scene {
+        let (scenes, active) = self.scene_bank_mut(canvas);
+        let index = scenes.iter().position(|s| s.id == *active).unwrap_or(0);
+        &mut scenes[index]
+    }
+
+    pub fn program_on(&self, canvas: Canvas) -> Option<&Scene> {
+        match (canvas, &self.vertical_scenes) {
+            (Canvas::Vertical, Some(bank)) => bank.studio_program.as_ref(),
+            _ => self.studio_program.as_ref(),
+        }
+    }
+
+    pub fn program_on_mut(&mut self, canvas: Canvas) -> &mut Option<Scene> {
+        match (canvas, &mut self.vertical_scenes) {
+            (Canvas::Vertical, Some(bank)) => &mut bank.studio_program,
+            _ => &mut self.studio_program,
+        }
+    }
+
+    /// Separa el vertical conservando sus composiciones y, en modo estudio,
+    /// su escena al aire. Los ids conectan las fuentes de programa y preview.
+    pub fn split_scenes(&mut self) {
+        if self.vertical_scenes.is_some() {
+            return;
+        }
+        self.ensure_vertical_layouts();
+        let mut ids = std::collections::HashMap::new();
+        let mut copy = |scene: &Scene| {
+            let mut scene = scene.clone();
+            scene.id = *ids.entry(scene.id).or_insert_with(new_id);
+            for source in &mut scene.sources {
+                source.id = *ids.entry(source.id).or_insert_with(new_id);
+            }
+            scene
+        };
+        let scenes = self.scenes.iter().map(&mut copy).collect();
+        let studio_program = self.studio_program.as_ref().map(copy);
+        self.vertical_scenes = Some(VerticalScenes {
+            scenes,
+            active: ids[&self.scene_on(Canvas::Main).id],
+            studio_program,
+        });
+    }
+
+    pub fn all_scenes(&self) -> impl Iterator<Item = &Scene> {
+        self.scenes.iter().chain(self.vertical_scenes.iter().flat_map(|bank| &bank.scenes))
+    }
+
+    pub fn all_scenes_mut(&mut self) -> impl Iterator<Item = &mut Scene> {
+        self.scenes.iter_mut().chain(self.vertical_scenes.iter_mut().flat_map(|bank| &mut bank.scenes))
     }
 
     /// Tamaño de un lienzo.
@@ -2169,7 +2273,7 @@ impl Config {
             let (w, h) = self.canvas_size(canvas);
             (w as f32, h as f32)
         });
-        for source in self.scenes.iter_mut().flat_map(|scene| scene.sources.iter_mut()) {
+        for source in self.all_scenes_mut().flat_map(|scene| scene.sources.iter_mut()) {
             let SourceKind::Chat(style) = &mut source.kind else { continue };
             // El nombre que se le ponía antes.
             if source.name == "Mensaje del chat" {
@@ -2198,7 +2302,9 @@ impl Config {
             return;
         }
         let (main, vertical) = (self.canvas_size(Canvas::Main), self.canvas_size(Canvas::Vertical));
-        for source in self.scenes.iter_mut().chain(&mut self.studio_program).flat_map(|s| s.sources.iter_mut()) {
+        let scenes = self.scenes.iter_mut().chain(&mut self.studio_program)
+            .chain(self.vertical_scenes.iter_mut().flat_map(|bank| bank.scenes.iter_mut().chain(&mut bank.studio_program)));
+        for source in scenes.flat_map(|s| s.sources.iter_mut()) {
             if source.vertical.is_none() {
                 source.vertical = Some(source.layout(Canvas::Main).mapped(main, vertical));
             }
@@ -2207,7 +2313,9 @@ impl Config {
 
     /// Alguna escena tiene fuentes que sólo salen en Twitch.
     pub fn has_twitch_only_sources(&self) -> bool {
-        self.scenes.iter().chain(&self.studio_program).flat_map(|s| &s.sources).any(|s| s.kind.twitch_only())
+        self.all_scenes().chain(&self.studio_program)
+            .chain(self.vertical_scenes.iter().flat_map(|bank| &bank.studio_program))
+            .flat_map(|s| &s.sources).any(|s| s.kind.twitch_only())
     }
 
     /// Fuente nueva con su disposición por defecto en cada lienzo.

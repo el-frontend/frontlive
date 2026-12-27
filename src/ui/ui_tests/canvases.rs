@@ -9,6 +9,71 @@ use gpui_kit::{AppContext as _, TestAppContext};
 use gpui_kit::component::WindowExt as _;
 
 #[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
+fn separate_scenes_switch_sources_and_publish_each_canvas_independently(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, VisualTestContext, px, size};
+
+    let (handle, main) = open(cx);
+    let (main_scene, main_source, vertical_layout) = main.update(cx, |m, cx| {
+        m.set_vertical_enabled(true, cx);
+        let id = m.add_source("Fondo".into(), SourceKind::Color { rgb: 0x112233 }, cx);
+        let scene = m.config.active_scene();
+        (scene.id, id, scene.sources[0].layout(Canvas::Vertical))
+    });
+    cx.simulate_window_resize(handle, size(px(1320.), px(860.)));
+    let mut cx = VisualTestContext::from_window(handle, cx);
+    let click = |cx: &mut VisualTestContext, id| {
+        for _ in 0..3 {
+            cx.update(|window, cx| frame(window, cx));
+        }
+        let position = cx.debug_bounds(id).expect(id).center();
+        cx.simulate_click(position, Modifiers::default());
+    };
+
+    click(&mut cx, "split-scenes");
+    click(&mut cx, "edit-scene-Vertical");
+    let (vertical_scene, vertical_source) = main.update(&mut cx, |m, cx| {
+        assert_eq!(m.editing_canvas(), Canvas::Vertical);
+        let scene = m.config.scene_on(Canvas::Vertical);
+        assert_ne!(scene.id, main_scene);
+        assert_ne!(scene.sources[0].id, main_source);
+        assert_eq!(scene.sources[0].layout(Canvas::Vertical), vertical_layout);
+        assert!(m.selected.is_none());
+        m.add_scene(cx);
+        let source = m.add_source("Sólo vertical".into(), SourceKind::Color { rgb: 0x445566 }, cx);
+        assert_eq!(m.engine.program_on(Canvas::Main).id, main_scene);
+        assert_eq!(m.engine.program_on(Canvas::Vertical).sources[0].id, source);
+        (m.config.scene_on(Canvas::Vertical).id, source)
+    });
+    click(&mut cx, "edit-scene-Horizontal");
+    main.read_with(&cx, |m, _| {
+        assert!(m.source(main_source).is_some());
+        assert!(m.source(vertical_source).is_none());
+        assert_eq!(m.engine.program_on(Canvas::Vertical).id, vertical_scene);
+    });
+
+    click(&mut cx, "studio-mode");
+    click(&mut cx, "edit-scene-Vertical");
+    let draft = main.update(&mut cx, |m, cx| {
+        assert!(m.source(vertical_source).is_some());
+        m.add_scene(cx);
+        assert_eq!(m.engine.program_on(Canvas::Vertical).id, vertical_scene);
+        m.config.scene_on(Canvas::Vertical).id
+    });
+    click(&mut cx, "studio-apply");
+    main.update(&mut cx, |m, _| {
+        assert_eq!(m.engine.program_on(Canvas::Main).id, main_scene);
+        assert_eq!(m.engine.program_on(Canvas::Vertical).id, draft);
+        let mut saved: crate::config::Config = serde_json::from_value(serde_json::to_value(&m.config).unwrap()).unwrap();
+        saved.normalize();
+        assert_eq!(saved.scene_on(Canvas::Main).id, main_scene);
+        assert_eq!(saved.scene_on(Canvas::Vertical).id, draft);
+        assert_eq!(saved.program_on(Canvas::Vertical).unwrap().id, draft);
+        m.engine.shutdown();
+    });
+}
+
+#[gpui_kit::test]
 fn vertical_canvas_has_its_own_positions(cx: &mut TestAppContext) {
     let (handle, main) = open(cx);
     cx.update_window(handle, |_, _, cx| {
