@@ -3,7 +3,7 @@
 //! (con --vertical y --late-vertical, el destino vertical entra y sale en pleno directo)
 //! [--resync] resincroniza dos veces durante la emisión de prueba.
 //! [--chat MS] añade la fuente «Chat» con un mensaje cada MS milisegundos (0 = sin mensajes).
-//! [--browser URL] [--effects] [--remove-bg] [--vertical] [--transition] [--snapshot RUTA.png]
+//! [--browser URL] [--browser-mobile] [--effects] [--remove-bg] [--vertical] [--transition] [--snapshot RUTA.png]
 //! [--show-notifications] captura la pantalla sin ocultar los avisos de macOS.
 
 use crate::config::{Config, Destination, EncoderKind, Platform, Scene, Source, SourceKind};
@@ -146,7 +146,8 @@ pub fn run(args: &[String]) -> i32 {
         scene.sources.push(src);
     }
     if let Some(url) = value_of("--browser") {
-        let mut browser = crate::config::BrowserSource { url, width: 1280, height: 720, ..Default::default() };
+        let mobile = args.iter().any(|a| a == "--browser-mobile");
+        let mut browser = crate::config::BrowserSource { url, width: 1280, height: 720, mobile, ..Default::default() };
         if let Some(fps) = value_of("--browser-fps").and_then(|v| v.parse().ok()) {
             browser.fps = fps;
         }

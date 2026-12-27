@@ -152,6 +152,35 @@ fn media_source_editors_render(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+#[cfg_attr(not(debug_assertions), ignore = "usa selectores de depuración")]
+fn browser_mobile_view_keeps_capture_dimensions(cx: &mut TestAppContext) {
+    use gpui_kit::{Modifiers, VisualTestContext, point, px};
+
+    let mut config = test_config();
+    let browser = BrowserSource { url: "about:blank".into(), width: 1080, height: 1920, ..Default::default() };
+    let mut source = config.new_source("Navegador", SourceKind::Browser(browser.clone()));
+    source.visible = false;
+    let id = source.id;
+    config.scenes[0].sources.push(source);
+    let (handle, shell) = open_shell(cx, config);
+    let main = shell.read_with(cx, |shell, _| shell.main().clone());
+    cx.update_window(handle, |_, window, cx| {
+        main.update(cx, |m, cx| dialogs::edit_source(m, id, window, cx));
+    }).unwrap();
+    let mut cx = VisualTestContext::from_window(handle, cx);
+    for mobile in [true, false] {
+        cx.update(|window, cx| frame(window, cx));
+        let switch = cx.debug_bounds("browser-mobile").expect("interruptor de vista móvil");
+        cx.simulate_click(point(switch.left() + px(12.), switch.center().y), Modifiers::default());
+        main.read_with(&cx, |m, _| {
+            let expected = BrowserSource { mobile, ..browser.clone() };
+            assert_eq!(m.source(id).unwrap().kind, SourceKind::Browser(expected));
+        });
+    }
+    main.update(&mut cx, |m, _| m.engine.shutdown());
+}
+
+#[gpui_kit::test]
 #[cfg_attr(not(debug_assertions), ignore = "usa el selector del dispositivo")]
 fn camera_properties_can_replace_a_disconnected_capture_device(cx: &mut TestAppContext) {
     let mut config = test_config();

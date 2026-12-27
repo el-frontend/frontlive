@@ -112,7 +112,7 @@ The manual crop limits what can appear. Moving to another monitor holds the last
 
 - **Effects** for any source with an image: rounded or circular mask, border, shadow and **background removal** for cameras (no green screen).
 - **Scenes** switch with a cut, fade or fade through black, from 150 ms to 1.5 s.
-- **Browser source**: any `http(s)` URL or local HTML file, with a transparent background and custom CSS, at 10–60 fps. In **Properties → Page**, set a narrow width such as `390 × 844` for a responsive mobile layout. The source uses macOS WebKit and has no mobile device emulation. It only runs while visible in some scene. Page audio is not captured.
+- **Browser source**: any `http(s)` URL or local HTML file, with a transparent background and custom CSS, at 10–60 fps. In **Properties → Page**, enable **Mobile view** to request the mobile version of the site. Flive limits the CSS viewport to 390 pixels wide and scales it to your capture dimensions, such as `1080 × 1920`. The site needs to provide a mobile layout. The source only runs while visible in some scene. Page audio is not captured.
 - **Screen captures leave out macOS notifications** (banners and Notification Center), so a private message never shows up on stream or in a recording. You still see them. Turn it off in Settings → General.
 
 ## Recording

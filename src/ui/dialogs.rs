@@ -636,9 +636,9 @@ impl SourceEditor {
             SourceKind::Browser(b) => {
                 let mut page_field = |value: String, placeholder: &'static str, cx: &mut Context<Self>| {
                     let state = cx.new(|cx| InputState::new(window, cx).default_value(value).placeholder(placeholder));
-                    subs.push(cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &InputEvent, window, cx| {
+                    subs.push(cx.subscribe_in(&state, window, |this: &mut Self, _, ev: &InputEvent, _, cx| {
                         if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                            this.apply_browser(window, cx);
+                            this.apply_browser(None, cx);
                         }
                     }));
                     state
@@ -850,8 +850,8 @@ impl SourceEditor {
         cx.notify();
     }
 
-    /// Vuelca URL, tamaño y CSS a la fuente de navegador (recarga la página).
-    fn apply_browser(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    /// Guarda las propiedades de la página y recarga si cambian.
+    fn apply_browser(&mut self, mobile: Option<bool>, cx: &mut Context<Self>) {
         let Some(fields) = &self.browser else { return };
         let read = |state: &Entity<InputState>, cx: &App| state.read(cx).value().trim().to_string();
         let size = |state: &Entity<InputState>, cx: &App| read(state, cx).parse::<u32>().ok().filter(|v| (16..=4096).contains(v));
@@ -865,6 +865,7 @@ impl SourceEditor {
                 b.url = url;
                 b.width = width.unwrap_or(b.width);
                 b.height = height.unwrap_or(b.height);
+                b.mobile = mobile.unwrap_or(b.mobile);
                 b.css = css;
                 if *b != before {
                     m.scene_changed(cx);
@@ -1198,6 +1199,11 @@ impl SourceEditor {
                             .child(text_field(&fields.size[1]).prefix(div().text_xs().child(tr("Al", "H"))))
                             .child(fps),
                     )
+                    .child(div().debug_selector(|| "browser-mobile".into()).child(
+                        Switch::new("browser-mobile").small().label(tr("Vista móvil", "Mobile view"))
+                            .checked(browser.mobile)
+                            .on_change(cx.listener(|this, on: &bool, _, cx| this.apply_browser(Some(*on), cx))),
+                    ))
                     .child(div().text_xs().text_color(muted).child(
                         tr(
                             "Sólo se carga mientras la fuente se ve y sólo se captura si hay preview o emisión. Intro aplica los cambios.",

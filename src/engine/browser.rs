@@ -24,6 +24,12 @@ use std::time::{Duration, Instant};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+const MOBILE_VIEWPORT_WIDTH: f64 = 390.0;
+const MOBILE_USER_AGENT: &str = concat!(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) ",
+    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
+);
+
 /// Una instantánea que no termina en este tiempo: la página está colgada.
 const SNAPSHOT_STUCK: Duration = Duration::from_secs(5);
 /// Segundos seguidos de instantáneas fallidas (el proceso de la página murió:
@@ -215,6 +221,11 @@ fn css_script(css: &str) -> String {
     )
 }
 
+fn viewport_size((width, height): (f64, f64), mobile: bool) -> (f64, f64) {
+    let viewport_width = if mobile { width.min(MOBILE_VIEWPORT_WIDTH) } else { width };
+    (viewport_width, height * viewport_width / width)
+}
+
 fn open_page(id: u64, source: &BrowserSource, slot: Arc<FrameSlot>, health: PageHealth) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let Some(url) = source.resolved_url() else { return };
@@ -228,7 +239,9 @@ fn open_page(id: u64, source: &BrowserSource, slot: Arc<FrameSlot>, health: Page
     let alive_cb = alive.clone();
     let terminated_out = Arc::new(Mutex::new(None::<Arc<AtomicBool>>));
     let terminated_cb = terminated_out.clone();
-    let page = WebPage::open(mtm, (w, h), script.as_deref(), move |cg| {
+    let viewport = viewport_size((w, h), source.mobile);
+    let user_agent = source.mobile.then_some(MOBILE_USER_AGENT);
+    let page = WebPage::open(mtm, viewport, user_agent, script.as_deref(), move |cg| {
         if !alive_cb.load(Ordering::Acquire) {
             return;
         }
@@ -337,7 +350,16 @@ fn same_pixels(a: &PixelBuffer, b: &PixelBuffer, (w, h): (usize, usize)) -> bool
 
 #[cfg(test)]
 mod tests {
-    use super::{css_script, host_of};
+    use super::{css_script, host_of, viewport_size};
+
+    #[test]
+    fn mobile_viewport_limits_css_width_and_keeps_the_capture_aspect_ratio() {
+        assert_eq!(viewport_size((1080.0, 1920.0), false), (1080.0, 1920.0));
+        assert_eq!(viewport_size((360.0, 800.0), true), (360.0, 800.0));
+        let (width, height) = viewport_size((1080.0, 1920.0), true);
+        assert_eq!(width, 390.0);
+        assert!((height / width - 1920.0 / 1080.0).abs() < 1e-9);
+    }
 
     #[test]
     fn logs_never_keep_an_overlay_key() {

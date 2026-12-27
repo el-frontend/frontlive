@@ -82,6 +82,7 @@ impl WebPage {
     pub fn open(
         mtm: MainThreadMarker,
         (w, h): (f64, f64),
+        user_agent: Option<&str>,
         user_script: Option<&str>,
         on_snapshot: impl Fn(Option<Retained<CGImage>>) + 'static,
     ) -> Self {
@@ -106,6 +107,9 @@ impl WebPage {
                     config.userContentController().addUserScript(&script);
                 }
                 let view = WKWebView::initWithFrame_configuration(WKWebView::alloc(mtm), rect, &config);
+                if let Some(agent) = user_agent {
+                    view.setCustomUserAgent(Some(&NSString::from_str(agent)));
+                }
                 let terminated = Arc::new(AtomicBool::new(false));
                 let delegate = NavDelegate::new(mtm, terminated.clone());
                 let nav_proto: &ProtocolObject<dyn WKNavigationDelegate> = ProtocolObject::from_ref(&*delegate);

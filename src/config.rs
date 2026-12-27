@@ -922,9 +922,11 @@ impl Banner {
 pub struct BrowserSource {
     /// URL http(s) o ruta de un archivo HTML local.
     pub url: String,
-    /// Tamaño de la página en píxeles CSS.
+    /// Tamaño de captura. En modo móvil el viewport CSS puede ser menor.
     pub width: u32,
     pub height: u32,
+    /// Usa un viewport estrecho y un agente de usuario móvil.
+    pub mobile: bool,
     /// Fotogramas por segundo a los que se captura la página.
     pub fps: u32,
     /// CSS que se inyecta en la página (fondo transparente por defecto).
@@ -936,7 +938,7 @@ pub const BROWSER_FPS: [u32; 5] = [10, 15, 24, 30, 60];
 
 impl Default for BrowserSource {
     fn default() -> Self {
-        Self { url: String::new(), width: 1920, height: 1080, fps: 30, css: BROWSER_DEFAULT_CSS.into() }
+        Self { url: String::new(), width: 1920, height: 1080, mobile: false, fps: 30, css: BROWSER_DEFAULT_CSS.into() }
     }
 }
 

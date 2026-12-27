@@ -776,6 +776,7 @@ impl Importer<'_> {
                             url: url.to_string(),
                             width: page.0.round().clamp(16.0, 4096.0) as u32,
                             height: page.1.round().clamp(16.0, 4096.0) as u32,
+                            mobile: false,
                             fps: fps.clamp(1, 60) as u32,
                             css: s["css"].as_str().map(str::to_string).unwrap_or_else(|| crate::config::BROWSER_DEFAULT_CSS.into()),
                         };
